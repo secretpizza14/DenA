@@ -162,6 +162,25 @@ curl -s https://secretpizza14.github.io/dnd-club-party-prep/ | grep -c "your mar
 - The send button warns that a `file://` link only opens on that laptop; once hosted
   on Pages the link is real.
 
+## Progress log
+
+- **2026-11-02** — Built the site: checklist, notes, nested comments (party / item /
+  note), guest list, send-link button, secret `colcolcol` color menu, snow, and
+  live-synthesized public-domain carols. Published to GitHub Pages.
+- **2026-11-03** — Added this file with constraints, data model, tests, and deploy
+  steps.
+- **2026-11-19** — "Operation Better Faster Stronger" declared. Supabase chosen as the
+  approved backend after Firebase/Google was rejected.
+- **2026-11-23** — Project parked at Levi's request; live site stays up and unchanged.
+  Accounts + shared state are still waiting on the Supabase project **URL** and
+  **anon key**.
+
+## Personal context
+
+Kept off GitHub on purpose. The private notes live on Levi's laptop at
+`~/Desktop/DnD Club Party Prep/AGENTS.md`, outside this repo. Do not copy personal
+details into public files.
+
 ## When in doubt
 
 Ask before: adding a dependency, adding a backend/service, changing the visual theme,
