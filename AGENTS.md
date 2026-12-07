@@ -1,17 +1,17 @@
-# AGENTS.md — DnD Club Party Prep
+# AGENTS.md — D&A
 
 Instructions for AI coding agents (and future-us) working on this project.
 
 ## What this is
 
-A single-page party planner for a middle-school DnD club: checklist with notes,
+A single-page planner for a middle-school club: checklist with notes,
 comments on everything, guest list with RSVPs, a share button, a secret text-color
 menu, winter snow, and public-domain Christmas music synthesized in the browser.
 
-- **Live:** https://secretpizza14.github.io/dnd-club-party-prep/
-- **Repo:** https://github.com/secretpizza14/dnd-club-party-prep
+- **Live:** https://secretpizza14.github.io/DenA/
+- **Repo:** https://github.com/secretpizza14/DenA
 - **Canonical source:** `index.html` in this repo.
-- A convenience copy lives at `~/Desktop/DnD Club Party Prep/index.html` so Levi can
+- A convenience copy lives at `~/Desktop/D&A/index.html` so Levi can
   double-click it. The repo is the source of truth — after editing, copy repo → Desktop
   so the two never drift.
 
@@ -41,7 +41,8 @@ menu, winter snow, and public-domain Christmas music synthesized in the browser.
 
 ## Data model
 
-`state` is stored under `localStorage["dnd-party-prep-v1"]`:
+`state` is stored under `localStorage["dnd-party-prep-v1"]` (legacy key kept so
+existing saves survive the D&A rename — don't change it without a migration):
 
 ```js
 {
@@ -114,7 +115,7 @@ a `<pre id="z">`, then:
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
   --headless=new --disable-gpu --hide-scrollbars \
   --virtual-time-budget=2500 --window-size=1100,900 \
-  --screenshot=/tmp/shot.png "file:///Users/levi/Projects/dnd-club-party-prep/index.html"
+  --screenshot=/tmp/shot.png "file:///Users/levi/Projects/D&A/index.html"
 ```
 
 Headless Chrome enforces a ~500px minimum window width. To check phone widths,
@@ -125,8 +126,8 @@ load the page in 360px/320px iframes from a wrapper page and screenshot that.
 GitHub Pages serves `main` / root. After editing:
 
 ```sh
-cd ~/Projects/dnd-club-party-prep
-cp "/Users/levi/Desktop/DnD Club Party Prep/index.html" index.html   # if edited on Desktop
+cd ~/Projects/D&A
+cp "/Users/levi/Desktop/D&A/index.html" index.html   # if edited on Desktop
 git add -A
 git commit -m "…"
 git push
@@ -135,7 +136,7 @@ git push
 Pages rebuilds in ~40s. Verify the deployed copy, don't assume:
 
 ```sh
-curl -s https://secretpizza14.github.io/dnd-club-party-prep/ | grep -c "your marker"
+curl -s https://secretpizza14.github.io/DenA/ | grep -c "your marker"
 ```
 
 ## Conventions
@@ -178,7 +179,7 @@ curl -s https://secretpizza14.github.io/dnd-club-party-prep/ | grep -c "your mar
 ## Personal context
 
 Kept off GitHub on purpose. The private notes live on Levi's laptop at
-`~/Desktop/DnD Club Party Prep/AGENTS.md`, outside this repo. Do not copy personal
+`~/Desktop/D&A/AGENTS.md`, outside this repo. Do not copy personal
 details into public files.
 
 ## When in doubt
