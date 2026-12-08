@@ -20,7 +20,7 @@ Legend: ✅ shipped · 🟡 in progress · ⬜ planned · 💤 parked
 | Dark / light theme toggle | ✅ | saved per browser, no flash |
 | Profile photo | ✅ | 300px, stored in Supabase Storage |
 | Direct messages | ✅ | text, photo, small video, real delivery |
-| Email magic-link sign-in | ✅ | Supabase Auth |
+| Name-only sign-in (anonymous) | ✅ | no email/password; enable in Supabase |
 | Owner role | ✅ | first to join is owner; can delete any post / remove members |
 | Shared data across devices | ✅ | Supabase Postgres |
 | Live updates | ✅ | Supabase Realtime on all four tables |

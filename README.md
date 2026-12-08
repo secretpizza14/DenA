@@ -16,7 +16,7 @@ toggle.
 - **Roster** — exactly 12 seats, enforced by the database; when the 12th fills, the door closes
 - **Me** — profile photo, your posts, likes received, rename, sign out
 - **Dark / light mode** — one tap, remembered
-- **Sign in** — email magic link (no password)
+- **Name-only join** — type a name and you're in; no email, no password
 - **Owner** — the first person to join can delete any post and remove members
 - **Shared + live** — data lives in Supabase and updates in real time
 
@@ -28,8 +28,8 @@ map and RLS live in `SCHEMA.md`; the backlog is in `FEATURES.md`.
 ## Backend
 
 Supabase project **DenA** (`zsjeiwwfdskjxwqwzril`). Run `supabase/schema.sql`
-once in the SQL Editor. Set **Authentication → URL Configuration** Site URL and
-Redirect URLs to the live URL so magic links return here.
+once in the SQL Editor, and enable **Authentication → Sign In / Providers →
+Anonymous sign-ins** so people can join with just a name.
 
 ## Run it
 

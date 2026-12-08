@@ -48,9 +48,11 @@ between **Feed / Messages / Roster / Me** and toggles **dark / light** mode.
   at the top of the script:
   - `SB_URL = 'https://zsjeiwwfdskjxwqwzril.supabase.co'`
   - `SB_KEY = 'sb_publishable_…'` (public publishable key — safe to ship)
-- **Auth:** email **magic link** (`sb.auth.signInWithOtp`). The redirect target is
-  `location.origin + location.pathname`; it must be whitelisted in Supabase
-  **Authentication → URL Configuration** (Site URL + Redirect URLs).
+- **Auth:** **name-only** join on top of Supabase **anonymous sign-ins**
+  (`sb.auth.signInAnonymously()` in `joinWithName`). No email, no password. The
+  anonymous session persists in the browser; pick a name and you're in. This must
+  be enabled once in Supabase **Authentication → Sign In / Providers → Anonymous
+  sign-ins**.
 - Feed layout is CSS multi-column masonry (`columns: 3` → 2 → 1).
 
 ## Data model
@@ -84,8 +86,8 @@ state = {
 
 All in the main `<script>` of `index.html`:
 
-- **Boot/auth** — `boot()`, `handleSession(session)`, `sendMagic(email)`,
-  `joinWithName(name)`, `signOut()`
+- **Boot/auth** — `boot()`, `handleSession(session)`, `joinWithName(name)` (signs
+  in anonymously on first join), `leaveRoster()`, `signOut()`
 - **Data** — `loadAll()` pulls profiles/posts/likes/messages; `subscribeRealtime()`
   subscribes to `postgres_changes` on all four tables and reloads
 - **Actions** — `addPost(text, img)`, `toggleLike(id)`, `deletePost(id)`,
@@ -177,10 +179,13 @@ curl -s https://secretpizza14.github.io/DenA/ | grep -c "your marker"
 
 ## Known gaps
 
-- **Magic links need URL config.** If Supabase **Authentication → URL
-  Configuration** doesn't list the live URL, emailed links bounce to
-  `localhost:3000`. Site URL and Redirect URLs should both include
-  `https://secretpizza14.github.io/DenA/`.
+- **Name-only sign-in must be enabled.** Supabase **Authentication → Sign In /
+  Providers → Anonymous sign-ins** must be on, or the gate shows an instruction
+  instead of letting people join.
+- **Anonymous identity is device-bound.** The session lives in this browser. If
+  someone clears site data or uses a different browser, they come back as a new
+  anonymous user and rejoin as a new seat. Seats are only freed by **Leave** (Me
+  page) or an owner removing them, so avoid letting seats fill with ghost devices.
 - **Owner = first join.** Whoever joins first owns the site. Levi must join
   before sharing the link, or a friend becomes owner.
 - **Realtime is coarse.** Every change triggers a full `loadAll()`; fine at this

@@ -289,12 +289,12 @@ main{max-width:1180px;margin:0 auto;padding:20px 16px 0}
 }
 .logo{font-family:var(--pixel);font-size:52px;letter-spacing:3px;color:var(--ink);text-shadow:3px 3px 0 var(--accent-dark)}
 .gatesub{color:var(--muted);font-size:14px;margin:6px 0 22px}
-#authForm,#nameForm{display:flex;gap:10px;flex-wrap:wrap}
-#authForm input,#nameForm input{
+#nameForm{display:flex;gap:10px;flex-wrap:wrap}
+#nameForm input{
   flex:1;min-width:140px;background:var(--input);border:1px solid var(--line);
   border-radius:999px;color:var(--ink);font-family:var(--body);font-size:15px;padding:11px 16px;outline:none;
 }
-#authForm input:focus,#nameForm input:focus{border-color:var(--accent)}
+#nameForm input:focus{border-color:var(--accent)}
 .gatenote{color:var(--muted);font-size:12px;margin-top:16px}
 .gatenote.full{color:var(--danger)}
 
@@ -395,13 +395,9 @@ main{max-width:1180px;margin:0 auto;padding:20px 16px 0}
 <div class="overlay" id="gate">
   <div class="gatecard">
     <h1 class="logo">D&amp;A</h1>
-    <p class="gatesub" id="gateSub">Sign in with your email — we'll send a magic link.</p>
-    <form id="authForm">
-      <input id="authEmail" type="email" placeholder="you@example.com" autocomplete="email" aria-label="Email">
-      <button class="btn" type="submit" id="authBtn">Send link</button>
-    </form>
-    <form id="nameForm" hidden>
-      <input id="nameInput" maxlength="18" placeholder="Pick a display name" autocomplete="off" aria-label="Display name">
+    <p class="gatesub" id="gateSub">Pick a name to join the roster.</p>
+    <form id="nameForm">
+      <input id="nameInput" maxlength="18" placeholder="Your name" autocomplete="off" aria-label="Display name">
       <button class="btn" type="submit" id="nameBtn">Join</button>
     </form>
     <p class="gatenote" id="gateNote"></p>
@@ -462,8 +458,8 @@ function mapProfile(r){
 async function boot(){
   applyTheme();
   if (!sb){ renderAll(); return; }
-  // Register before reading the session so we don't miss the one supabase-js
-  // parses from a magic-link hash (#access_token=…) on first load.
+  // Register before reading the session so we don't miss a session that
+  // supabase-js already has (from a previous anonymous sign-in on this browser).
   sb.auth.onAuthStateChange((_event, session) => { handleSession(session); });
   const { data } = await sb.auth.getSession();
   await handleSession(data.session);
@@ -492,27 +488,36 @@ async function handleSession(session){
   await loadAll();
 }
 
-async function sendMagic(email){
-  if (!sb) return toast('No connection');
-  email = (email || '').trim();
-  if (!email) return toast('Enter your email');
-  const btn = $('#authBtn');
-  btn.disabled = true;
-  const { error } = await sb.auth.signInWithOtp({
-    email,
-    options: { emailRedirectTo: location.origin + location.pathname }
-  });
-  btn.disabled = false;
-  if (error) return toast(error.message);
-  $('#gateNote').textContent = 'Check your email — tap the link to sign in.';
-  toast('Magic link sent');
-}
-
 async function joinWithName(name){
   name = (name || '').trim().slice(0, 18);
   if (!name) return toast('Pick a name first');
-  if (!state.authUser) return toast('Sign in first');
-  const { data, error } = await sb.from('profiles').insert({ id: state.authUser.id, name }).select().single();
+  if (!sb) return toast('No connection');
+
+  const btn = $('#nameBtn');
+  if (btn) btn.disabled = true;
+
+  // First visit on this browser: create a silent anonymous Supabase user, so
+  // there is no email/password step. The session is stored locally by supabase-js.
+  let user = state.authUser;
+  if (!user){
+    const { data, error } = await sb.auth.signInAnonymously();
+    if (error){
+      if (btn) btn.disabled = false;
+      if (/anonymous/i.test(error.message) || /disabled|not enabled/i.test(error.message)){
+        const note = $('#gateNote');
+        note.textContent = 'Name-only sign-in is switched off in Supabase. Turn on "Anonymous sign-ins" (Authentication → Sign In / Providers), then try again.';
+        note.classList.add('full');
+      } else {
+        toast(error.message);
+      }
+      return;
+    }
+    user = data.user;
+    state.authUser = user;
+  }
+
+  const { data, error } = await sb.from('profiles').insert({ id: user.id, name }).select().single();
+  if (btn) btn.disabled = false;
   if (error){
     if (/full/i.test(error.message)) return toast('Roster is full — 12/12');
     return toast(error.message);
@@ -523,8 +528,18 @@ async function joinWithName(name){
   toast('Welcome, ' + name + '!');
 }
 
+// Leaving frees the seat (deletes the profile, which cascades their posts) and
+// drops the anonymous session so this browser starts clean.
+async function leaveRoster(){
+  if (!confirm('Leave the roster? Your seat frees up and your posts are removed.')) return;
+  if (state.me) await sb.from('profiles').delete().eq('id', state.me);
+  await signOut();
+  showView('feed');
+}
+
 async function signOut(){
   if (sb) await sb.auth.signOut();
+  state.authUser = null;
   state.me = null; state.ready = false; state.needsName = false;
   state.members = []; state.posts = []; state.dms = {}; dmPeer = null;
   renderAll();
@@ -743,7 +758,7 @@ function renderMe(){
     <form class="addrow" id="renameForm">
       <input id="renameInput" maxlength="18" value="${esc(m.name)}" aria-label="Your name">
       <button class="btn ghost" type="submit">Rename</button>
-      <button class="btn ghost" type="button" id="signOutBtn">Sign out</button>
+      <button class="btn ghost" type="button" id="signOutBtn">Leave</button>
     </form>` : `<p class="empty">${state.authUser ? 'Pick a name to join the roster.' : 'Sign in to join.'}</p>`;
 }
 
@@ -810,28 +825,22 @@ function renderGate(){
   const gate = $('#gate');
   if (!sb){
     gate.hidden = false;
-    $('#authForm').hidden = true; $('#nameForm').hidden = true;
+    $('#nameForm').hidden = true;
     $('#gateSub').textContent = 'Could not connect to the server.';
     $('#gateNote').textContent = 'Check your internet connection and reload.';
     return;
   }
   if (state.me && state.ready){ gate.hidden = true; return; }
   gate.hidden = false;
-  const needName = !!state.authUser && state.needsName;
-  $('#authForm').hidden = needName;
-  $('#nameForm').hidden = !needName;
-  $('#gateSub').textContent = needName
-    ? 'Pick a display name for the roster.'
-    : "Sign in with your email — we'll send a magic link.";
-  if (needName){
-    const full = state.members.length >= CAP;
-    $('#nameInput').disabled = full;
-    $('#nameBtn').disabled = full;
-    $('#gateNote').textContent = full ? 'Roster is full — 12/12.' : `${state.members.length} of ${CAP} seats filled`;
-    $('#gateNote').classList.toggle('full', full);
-  } else {
-    $('#gateNote').textContent = '';
-  }
+  $('#nameForm').hidden = false;
+  $('#gateSub').textContent = 'Pick a name to join the roster. No email needed.';
+  const full = state.members.length >= CAP;
+  $('#nameInput').disabled = full;
+  $('#nameBtn').disabled = full;
+  $('#gateNote').textContent = full
+    ? 'Roster is full — 12/12.'
+    : (state.members.length ? `${state.members.length} of ${CAP} seats filled` : '');
+  $('#gateNote').classList.toggle('full', full);
 }
 
 function renderAll(){
@@ -911,11 +920,6 @@ if (isTouch) {
 /* ============================================================
    events
    ============================================================ */
-$('#authForm').addEventListener('submit', e => {
-  e.preventDefault();
-  sendMagic($('#authEmail').value);
-});
-
 $('#nameForm').addEventListener('submit', e => {
   e.preventDefault();
   joinWithName($('#nameInput').value);
@@ -968,7 +972,7 @@ document.addEventListener('click', e => {
   if (del) { deletePost(del.dataset.id); return; }
   const rm = e.target.closest('[data-action="remove-member"]');
   if (rm) { removeMember(rm.dataset.id); return; }
-  if (e.target.closest('#signOutBtn')) { signOut(); showView('feed'); return; }
+  if (e.target.closest('#signOutBtn')) { leaveRoster(); return; }
   if (e.target.closest('#avatarBtn')) { $('#avatarInput').click(); return; }
   const contact = e.target.closest('[data-dm]');
   if (contact) { dmPeer = contact.dataset.dm; renderDMs(); return; }
