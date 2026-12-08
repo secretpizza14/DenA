@@ -2,23 +2,26 @@
 
 **Live site:** https://secretpizza14.github.io/DenA/
 
-A one-page planner: checklist, notes, guest list, and comments on everything.
-Green, red, and cream with pixel headings, falling snow, and public-domain carols synthesized live in the browser.
+A small, dark-themed social feed for the club. Join the **12-seat roster**, post
+text and photos, and like each other's posts. Feed / Roster / Me live in a bar at
+the top.
 
 ## What's inside
 
-- **Checklist** — add items, check them off, add notes to each item
-- **Comments everywhere** — on items, on notes, and on the page itself
-- **Guest list** — RSVP status (Going / Maybe / Can't come) and a live headcount
-- **Send link** — native share sheet or copy-to-clipboard
-- **Secret text color menu** — type `colcolcol` to open it
-- Everything saves in `localStorage`, so each visitor keeps their own copy
+- **Feed** — 3-column masonry of post cards (2 on tablet, 1 on phone)
+- **Post** — text + optional photo; appears instantly, newest first
+- **Likes** — one heart per member per post
+- **Roster** — exactly 12 seats; when the 12th fills, the door closes
+- **Me** — your posts, likes received, rename, leave
+- Everything saves in `localStorage` for now (per browser)
 
-## Music
+## Planned
 
-*Jingle Bells* (1857), *Deck the Halls* (1862), and *We Wish You a Merry Christmas* (traditional).
-No audio files — the melodies are generated with the Web Audio API, so there are no recordings and nothing to license.
+Real accounts and a shared feed via **Supabase**. The table map, the 12-seat
+database trigger, and the RLS policies are sketched in `SCHEMA.md`; the backlog
+is in `FEATURES.md`.
 
 ## Run it
 
-Open `index.html` in a browser. No build step, no dependencies, no network requests.
+Open `index.html` in a browser. No build step, no dependencies, no network
+requests.
