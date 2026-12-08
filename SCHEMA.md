@@ -31,6 +31,17 @@ Today everything lives in `localStorage["dena-v1"]`; this is the target.
 
 Primary key: `(post_id, user_id)` — one like per person per post.
 
+### `messages` — direct messages
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `uuid` | primary key |
+| `sender_id` | `uuid` | → `profiles.id` |
+| `recipient_id` | `uuid` | → `profiles.id` |
+| `kind` | `text` | `'text'` / `'image'` / `'video'` |
+| `body` | `text` | text messages (nullable) |
+| `media_url` | `text` | Storage URL for photo/video (nullable) |
+| `created_at` | `timestamptz` | default `now()` |
+
 ### Later (backlog)
 `comments`, `invites`, `reports`, `notifications`.
 
@@ -45,6 +56,10 @@ Primary key: `(post_id, user_id)` — one like per person per post.
 | Feed order (newest first) | `posts.created_at` |
 | Like / unlike + count | `likes` |
 | Me → posts / likes received | `posts`, `likes` |
+| Dark / light mode | browser only (`state.theme`) |
+| Profile photo | `profiles` + Storage |
+| Direct messages (text/photo/video) | `messages` + Storage |
+| Unread / realtime delivery | Realtime on `messages` |
 
 ## The 12-seat cap (must be server-side)
 
@@ -99,9 +114,20 @@ alter table public.likes enable row level security;
 create policy "read likes"   on public.likes for select using (true);
 create policy "like self"    on public.likes for insert to authenticated with check (user_id = auth.uid());
 create policy "unlike self"  on public.likes for delete to authenticated using (user_id = auth.uid());
+
+-- messages: only the two people in a thread can read; send only as yourself
+alter table public.messages enable row level security;
+create policy "read own dms" on public.messages for select to authenticated
+  using (sender_id = auth.uid() or recipient_id = auth.uid());
+create policy "send as self" on public.messages for insert to authenticated
+  with check (sender_id = auth.uid());
+create policy "delete own sent" on public.messages for delete to authenticated
+  using (sender_id = auth.uid());
 ```
 
 ## Notes
 - `service_role` key never goes in the page. Only `anon`.
 - Photos: Storage bucket `posts`, public read, authenticated write limited to your folder.
+- DM media: same bucket (or `dms`), read restricted to thread participants.
+- Turn on **Realtime** for `messages` so DMs arrive live once Supabase is wired up.
 - The GitHub integration in Supabase (repo → migrations) is optional; run SQL in the dashboard first.

@@ -4,9 +4,10 @@ Instructions for AI coding agents (and future-us) working on this project.
 
 ## What this is
 
-A small, dark-themed **social feed** for a middle-school club. People join a
-**12-seat roster** (the door closes at 12), post text and photos, and like each
-other's posts. A top nav bar switches between **Feed / Roster / Me**.
+A small social feed for a middle-school club. People join a **12-seat roster**
+(the door closes at 12), post text and photos, like each other's posts, and send
+each other **direct messages** (text, photos, small videos). A top bar switches
+between **Feed / Messages / Roster / Me** and toggles **dark / light** mode.
 
 - **Live:** https://secretpizza14.github.io/DenA/
 - **Repo:** https://github.com/secretpizza14/DenA
@@ -26,8 +27,9 @@ other's posts. A top nav bar switches between **Feed / Roster / Me**.
 - **Never commit secrets.** The site is public. No API keys with write power,
   passwords, or tokens in the page or repo. Only the `anon` key may ship.
 - **Keep it working offline.** Opening the file directly must still work.
-- **Keep the theme.** Dark charcoal cards, lime accent, pixel wordmark, rounded
-  cards. Don't redesign without being asked.
+- **Keep the theme.** Dark charcoal cards with a lime accent, plus a light mode
+  (both driven by CSS variables). Pixel wordmark, rounded cards. Don't redesign
+  without being asked.
 - **Respect `prefers-reduced-motion`** if animation is ever added.
 - **Escape all user text** with `esc()` before inserting into HTML.
 - **The 12-seat cap is client-side today and therefore bypassable.** Real
@@ -50,14 +52,23 @@ other's posts. A top nav bar switches between **Feed / Roster / Me**.
 ```js
 {
   me: memberId | null,          // the member id of whoever joined on this browser
-  members: [{ id, name, at }],  // the roster, max 12 (CAP)
+  theme: 'dark' | 'light',
+  members: [{ id, name, at, avatar }],  // roster, max 12 (CAP); avatar = 300px data URL
   posts: [{
     id, text, img,              // img is a downscaled JPEG data URL or null
     authorId, authorName,       // name is snapshotted at post time
     at, likes: [memberId]
-  }]
+  }],
+  dms: {                        // keyed by the other member's id
+    [peerId]: [{ id, from, kind: 'text' | 'image' | 'video', text, media, at }]
+  }
 }
 ```
+
+- `theme` is also read by a tiny inline `<head>` script so the saved theme applies
+  before first paint (no flash).
+- `state.dms` is local-only: it's a demo inbox on this browser, not real delivery.
+- Videos are capped at ~1 MB before being stored as a data URL (localStorage).
 
 - The old `dnd-party-prep-v1` key (the original party planner) is left untouched.
 - Photos are downscaled to ≤900px, JPEG ~0.82, before storing, to stay under the
@@ -78,11 +89,18 @@ All in `index.html`:
 - `renderFeed()`, `renderRoster()`, `renderMe()`, `renderWho()`, `renderGate()`
   → `renderAll()`
 - `showView('feed' | 'roster' | 'me')`
-- `shrinkImage(file, done)` — canvas downscale before save
+- `shrinkImage(file, done, max)` — canvas downscale before save (`max` defaults to
+  900; avatars use 300)
+- `avatarHTML(name, avatar)` — avatar with photo or colored initial
+- `toggleTheme()` / `applyTheme()` — persist `state.theme` and repaint
+- Messages — `renderDMs()`, `sendDM(kind, payload)`, `dmBubble(msg)`; the open
+  conversation is the in-memory `dmPeer`; attaches use `#dmPhotoInput` /
+  `#dmVideoInput`
 - Photo chooser — `#photoBtn` opens `#photoMenu`: phones get Photo library /
   Take a photo / Choose file; laptops get the Files dialog only (a browser cannot
-  reach the macOS Photos app, and the note says so). `onPick()` handles both
-  hidden inputs and clears `value` so the same file can be re-picked.
+  reach the macOS Photos app, and the note tells the user to drag a photo onto the
+  Desktop first). `onPick()` handles both hidden inputs and clears `value` so the
+  same file can be re-picked.
 - `toast(msg)` — bottom status pill
 - `CAP = 12`
 
@@ -155,9 +173,9 @@ curl -s https://secretpizza14.github.io/DenA/ | grep -c "your marker"
 
 ## Known gaps
 
-- **Local-only.** Each browser has its own `state`; there are no accounts and no
-  shared feed yet. Supabase is the approved path — blocked on the project **URL**
-  and **anon key**.
+- **Local-only.** Each browser has its own `state`; there are no accounts, no
+  shared feed, and **no real message delivery** yet. Supabase is the approved path
+  — blocked on the project **URL** and **anon key**.
 - **The 12-seat cap is enforced in JS only.** Bypassable; move it to a DB trigger
   (`SCHEMA.md`) when the backend lands.
 - **Photos live in localStorage**, so the quota is small. Move to Supabase
