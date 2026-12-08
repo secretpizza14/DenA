@@ -184,6 +184,31 @@ main{max-width:1180px;margin:0 auto;padding:20px 16px 0}
 }
 .like:hover{background:var(--card-2);color:var(--ink)}
 .like.on{color:var(--accent)}
+/* ---------- comments ---------- */
+.comments{margin-top:10px;border-top:1px solid var(--line);padding-top:9px}
+.clist{display:flex;flex-direction:column;gap:7px;max-height:190px;overflow-y:auto;margin-bottom:8px}
+.comment{display:flex;gap:7px;align-items:flex-start}
+.comment .avatar{width:20px;height:20px;font-size:10px}
+.cbody{font-size:13px;line-height:1.4;color:var(--ink);overflow-wrap:anywhere;flex:1}
+.cbody b{font-weight:700}
+.cdel{
+  background:transparent;border:0;color:var(--muted);cursor:pointer;
+  font-size:11px;padding:0 4px;border-radius:6px;vertical-align:middle;
+}
+.cdel:hover{color:var(--danger)}
+.cform{display:flex;gap:6px}
+.cform input{
+  flex:1;min-width:0;background:var(--input);border:1px solid var(--line);
+  border-radius:999px;color:var(--ink);font-family:var(--body);font-size:13px;
+  padding:6px 12px;outline:none;
+}
+.cform input:focus{border-color:var(--accent)}
+.cbtn{
+  flex:none;background:var(--card-2);border:1px solid var(--line);color:var(--ink);
+  border-radius:999px;padding:6px 13px;font-size:13px;font-weight:600;
+  cursor:pointer;font-family:var(--body);
+}
+.cbtn:hover{background:var(--hover)}
 .empty{color:var(--muted);font-size:15px;padding:26px 4px;text-align:center}
 
 /* ---------- roster ---------- */
@@ -432,8 +457,8 @@ const EMOJI = ['🎲', '🛹', '🎧', '🍕', '🐸', '🚀', '🌈', '👾', '
 const loadTheme = () => { try { return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'; } catch (e) { return 'dark'; } };
 
 let state = {
-  me: null, members: [], posts: [], dms: {},
-  theme: loadTheme(), ready: false, authUser: null, needsName: false
+  me: null, members: [], posts: [], dms: {}, comments: {},
+  theme: loadTheme(), ready: false, authUser: null, needsName: false, commentsWarned: false
 };
 let dmPeer = null;
 let pendingImg = null;
@@ -470,7 +495,7 @@ async function handleSession(session){
   state.authUser = session ? session.user : null;
   if (!session){
     state.me = null; state.ready = false; state.needsName = false;
-    state.members = []; state.posts = []; state.dms = {}; dmPeer = null;
+    state.members = []; state.posts = []; state.dms = {}; state.comments = {}; dmPeer = null;
     renderAll();
     return;
   }
@@ -541,7 +566,7 @@ async function signOut(){
   if (sb) await sb.auth.signOut();
   state.authUser = null;
   state.me = null; state.ready = false; state.needsName = false;
-  state.members = []; state.posts = []; state.dms = {}; dmPeer = null;
+  state.members = []; state.posts = []; state.dms = {}; state.comments = {}; dmPeer = null;
   renderAll();
 }
 
@@ -549,13 +574,18 @@ async function signOut(){
    data
    ============================================================ */
 async function loadAll(){
-  const [p, po, l, m] = await Promise.all([
+  const [p, po, l, m, c] = await Promise.all([
     sb.from('profiles').select('*').order('seat', { ascending: true }),
     sb.from('posts').select('*').order('created_at', { ascending: false }),
     sb.from('likes').select('*'),
-    sb.from('messages').select('*').order('created_at', { ascending: true })
+    sb.from('messages').select('*').order('created_at', { ascending: true }),
+    sb.from('comments').select('*').order('created_at', { ascending: true })
   ]);
   if (p.error){ toast(p.error.message); return; }
+  if (c.error && !state.commentsWarned){
+    state.commentsWarned = true;
+    toast('Comments need setup: run supabase/comments.sql');
+  }
 
   state.members = (p.data || []).map(mapProfile);
   const nameById = {};
@@ -578,6 +608,17 @@ async function loadAll(){
     });
   });
   state.dms = grouped;
+
+  const byPost = {};
+  (c.error ? [] : (c.data || [])).forEach(r => {
+    (byPost[r.post_id] = byPost[r.post_id] || []).push({
+      id: r.id, postId: r.post_id, body: r.body,
+      authorId: r.author_id, authorName: nameById[r.author_id] || 'unknown',
+      at: new Date(r.created_at).getTime()
+    });
+  });
+  state.comments = byPost;
+
   state.ready = true;
   renderAll();
 }
@@ -590,6 +631,7 @@ function subscribeRealtime(){
     .on('postgres_changes', { event: '*', schema: 'public', table: 'posts' }, refresh)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'likes' }, refresh)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, refresh)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'comments' }, refresh)
     .subscribe();
 }
 
@@ -632,6 +674,22 @@ async function deletePost(id){
   if (error) return toast(error.message);
   await loadAll();
   toast('Deleted');
+}
+
+async function addComment(postId, text){
+  text = (text || '').trim().slice(0, 280);
+  if (!text) return;
+  if (!state.me) return toast('Join first');
+  const { error } = await sb.from('comments').insert({ post_id: postId, author_id: state.me, body: text });
+  if (error) return toast(error.message);
+  await loadAll();
+}
+
+async function deleteComment(id){
+  if (!confirm('Delete this comment?')) return;
+  const { error } = await sb.from('comments').delete().eq('id', id);
+  if (error) return toast(error.message);
+  await loadAll();
 }
 
 async function removeMember(id){
@@ -699,6 +757,19 @@ function cardHTML(p){
     : `<div class="ph" style="--h:${hue(p.id)};--h2:${hue(p.id, 60)}" aria-hidden="true">${EMOJI[hue(p.id) % EMOJI.length]}</div>`;
   const body = p.text ? `<p class="posttext">${esc(p.text).replace(/\n/g, '<br>')}</p>` : '';
   const canDel = p.authorId === state.me || isOwner();
+
+  const cs = state.comments[p.id] || [];
+  const clist = cs.length ? `<div class="clist">${cs.map(c => {
+    const cAvatar = (memberById(c.authorId) || {}).avatar;
+    const canDelC = c.authorId === state.me || isOwner();
+    return `<div class="comment">
+      ${avatarHTML(c.authorName, cAvatar)}
+      <div class="cbody"><b>${esc(c.authorName)}</b> ${esc(c.body).replace(/\n/g, '<br>')}
+        ${canDelC ? `<button class="cdel" data-action="delete-comment" data-id="${c.id}" title="Delete comment" aria-label="Delete comment">✕</button>` : ''}
+      </div>
+    </div>`;
+  }).join('')}</div>` : '';
+
   return `<article class="card" data-id="${p.id}">
     ${art}
     <div class="cardbody">
@@ -708,6 +779,13 @@ function cardHTML(p){
         <span class="author">${esc(p.authorName)}</span>
         <button class="like ${liked ? 'on' : ''}" data-action="like" data-id="${p.id}" aria-pressed="${liked}">♥ <span>${p.likes.length}</span></button>
         ${canDel ? `<button class="delbtn" data-action="delete-post" data-id="${p.id}" title="Delete post" aria-label="Delete post">✕</button>` : ''}
+      </div>
+      <div class="comments">
+        ${clist}
+        <form class="cform" data-action="comment-form" data-id="${p.id}">
+          <input type="text" maxlength="280" placeholder="Add a comment…" autocomplete="off" aria-label="Add a comment">
+          <button class="cbtn" type="submit">Post</button>
+        </form>
       </div>
     </div>
   </article>`;
@@ -970,6 +1048,8 @@ document.addEventListener('click', e => {
   if (like) { toggleLike(like.dataset.id); return; }
   const del = e.target.closest('[data-action="delete-post"]');
   if (del) { deletePost(del.dataset.id); return; }
+  const dcom = e.target.closest('[data-action="delete-comment"]');
+  if (dcom) { deleteComment(dcom.dataset.id); return; }
   const rm = e.target.closest('[data-action="remove-member"]');
   if (rm) { removeMember(rm.dataset.id); return; }
   if (e.target.closest('#signOutBtn')) { leaveRoster(); return; }
@@ -982,6 +1062,13 @@ document.addEventListener('click', e => {
 });
 
 document.addEventListener('submit', e => {
+  if (e.target.dataset && e.target.dataset.action === 'comment-form'){
+    e.preventDefault();
+    const input = e.target.querySelector('input');
+    const v = input ? input.value.trim() : '';
+    if (v){ input.value = ''; addComment(e.target.dataset.id, v); }
+    return;
+  }
   if (e.target.id === 'dmForm'){
     e.preventDefault();
     const v = $('#dmText').value.trim();

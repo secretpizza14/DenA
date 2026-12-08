@@ -23,13 +23,13 @@ Legend: ✅ shipped · 🟡 in progress · ⬜ planned · 💤 parked
 | Name-only sign-in (anonymous) | ✅ | no email/password; enable in Supabase |
 | Owner role | ✅ | first to join is owner; can delete any post / remove members |
 | Shared data across devices | ✅ | Supabase Postgres |
-| Live updates | ✅ | Supabase Realtime on all four tables |
+| Live updates | ✅ | Supabase Realtime on all tables |
+| Comments on posts | ✅ | 280 chars; author or owner can delete; live |
 
 ## Planned
 | Feature | Status | Notes |
 |---|---|---|
 | Unread / message badges | ⬜ | |
-| Comments on posts | ⬜ | needs `comments` table |
 | Invite links | ⬜ | `invites` table |
 | Notifications | ⬜ | |
 | Moderation / report | ⬜ | owner can already remove |

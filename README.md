@@ -12,6 +12,7 @@ toggle.
 - **Feed** — 3-column masonry of post cards (2 on tablet, 1 on phone)
 - **Post** — text + optional photo; appears instantly, newest first
 - **Likes** — one heart per member per post
+- **Comments** — reply under any post; authors and the owner can delete
 - **Messages** — 1:1 DMs with text, photos, and small videos
 - **Roster** — exactly 12 seats, enforced by the database; when the 12th fills, the door closes
 - **Me** — profile photo, your posts, likes received, rename, sign out

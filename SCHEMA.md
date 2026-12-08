@@ -52,8 +52,17 @@ Primary key: `(post_id, user_id)` — one like per person per post.
 | `media_url` | `text` | Storage URL for photo/video (nullable) |
 | `created_at` | `timestamptz` | default `now()` |
 
+### `comments` — replies on posts
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `uuid` | primary key |
+| `post_id` | `uuid` | → `posts.id` (cascade delete) |
+| `author_id` | `uuid` | → `profiles.id` |
+| `body` | `text` | 1–280 chars |
+| `created_at` | `timestamptz` | default `now()` |
+
 ### Later (backlog)
-`comments`, `invites`, `reports`, `notifications`.
+`invites`, `reports`, `notifications`.
 
 ## Feature → table map
 
@@ -69,7 +78,8 @@ Primary key: `(post_id, user_id)` — one like per person per post.
 | Dark / light mode | browser only (`state.theme`) |
 | Profile photo | `profiles` + Storage |
 | Direct messages (text/photo/video) | `messages` + Storage |
-| Unread / realtime delivery | Realtime on `messages` |
+| Comments on posts | `comments` |
+| Unread / realtime delivery | Realtime on all tables |
 
 ## The 12-seat cap (server-side, shipped)
 
@@ -105,6 +115,13 @@ create policy "delete own or owner" on public.posts for delete to authenticated
 -- messages: private to the two people in the thread (owner included can't read others')
 create policy "read own dms" on public.messages for select to authenticated
   using (sender_id = auth.uid() or recipient_id = auth.uid());
+
+-- comments: read all; write your own; owner deletes any
+create policy "read comments" on public.comments for select to authenticated using (true);
+create policy "insert own comment" on public.comments for insert to authenticated
+  with check (author_id = auth.uid());
+create policy "delete own comment or owner" on public.comments for delete to authenticated
+  using (author_id = auth.uid() or public.is_owner());
 ```
 
 `public.is_owner()` is `SECURITY DEFINER` so the policy can check the owner role
@@ -114,6 +131,8 @@ without recursive RLS.
 - The key in the page is Supabase's **publishable** key. Never ship `service_role`.
 - Media: one public bucket, `media` (`posts/…`, `avatars/…`, `dms/…`). Uploads use
   unique filenames so inserts never need an UPDATE policy.
-- **Realtime** is on for `profiles`, `posts`, `likes`, `messages`; the client
-  reloads on any change.
+- **Realtime** is on for `profiles`, `posts`, `likes`, `messages`, `comments`; the
+  client reloads on any change.
+- If comments don't appear, run [`supabase/comments.sql`](supabase/comments.sql)
+  (the main `schema.sql` also includes it for fresh installs).
 - The GitHub integration in Supabase (repo → migrations) is optional; run SQL in the dashboard first.

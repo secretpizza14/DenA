@@ -68,6 +68,7 @@ state = {
   theme: 'dark' | 'light',
   members: [{ id, name, avatar, role, seat, at }],   // ≤12
   posts: [{ id, text, img, authorId, authorName, at, likes: [userId] }],
+  comments: { [postId]: [{ id, postId, body, authorId, authorName, at }] },
   dms: { [peerId]: [{ id, from, kind: 'text'|'image'|'video', text, media, at }] }
 }
 ```
@@ -88,13 +89,17 @@ All in the main `<script>` of `index.html`:
 
 - **Boot/auth** — `boot()`, `handleSession(session)`, `joinWithName(name)` (signs
   in anonymously on first join), `leaveRoster()`, `signOut()`
-- **Data** — `loadAll()` pulls profiles/posts/likes/messages; `subscribeRealtime()`
-  subscribes to `postgres_changes` on all four tables and reloads
+- **Data** — `loadAll()` pulls profiles/posts/likes/messages/comments;
+  `subscribeRealtime()` subscribes to `postgres_changes` on all five tables and
+  reloads. If `comments` is missing it warns once and keeps the rest working.
 - **Actions** — `addPost(text, img)`, `toggleLike(id)`, `deletePost(id)`,
-  `removeMember(id)`, `renameMe(name)`, `setAvatar(dataUrl)`,
-  `sendDM(kind, payload)`, `uploadDataUrl(dataUrl, path)`
+  `addComment(postId, text)`, `deleteComment(id)`, `removeMember(id)`,
+  `renameMe(name)`, `setAvatar(dataUrl)`, `sendDM(kind, payload)`,
+  `uploadDataUrl(dataUrl, path)`
 - **Render** — `renderFeed()`, `renderRoster()`, `renderMe()`, `renderWho()`,
-  `renderDMs()`, `renderGate()` → `renderAll()`; `showView('feed'|'dms'|'roster'|'me')`
+  `renderDMs()`, `renderGate()` → `renderAll()`; `showView('feed'|'dms'|'roster'|'me')`;
+  each card builds its own comments list in `cardHTML()` and submits via
+  `[data-action="comment-form"]`
 - `shrinkImage(file, done, max)` — canvas downscale before upload (`max` defaults
   to 900; avatars use 300)
 - `avatarHTML(name, avatar)` — avatar with photo or colored initial
@@ -179,6 +184,9 @@ curl -s https://secretpizza14.github.io/DenA/ | grep -c "your marker"
 
 ## Known gaps
 
+- **Comments need a migration.** Existing projects must run
+  [`supabase/comments.sql`](supabase/comments.sql) once; until then the feed shows a
+  one-time "Comments need setup" toast and cards simply have no comments.
 - **Name-only sign-in must be enabled.** Supabase **Authentication → Sign In /
   Providers → Anonymous sign-ins** must be on, or the gate shows an instruction
   instead of letting people join.
