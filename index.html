@@ -77,6 +77,7 @@ body{
   font-family:var(--pixel);
   font-size:30px;letter-spacing:2px;color:var(--ink);
   text-shadow:2px 2px 0 var(--accent-dark);
+  background:transparent;border:0;padding:0;cursor:pointer;
 }
 .tabs{display:flex;gap:6px;margin:0 auto;flex-wrap:wrap;justify-content:center}
 .tab{
@@ -402,7 +403,7 @@ main{max-width:1180px;margin:0 auto;padding:20px 16px 0}
 <body>
 
 <header class="topbar">
-  <div class="brand">D&amp;A</div>
+  <button class="brand" id="brandBtn" type="button" title="Go to main page" aria-label="Go to main page">D&amp;A</button>
   <nav class="tabs" aria-label="Sections">
     <button class="tab active" data-view="home">Home</button>
     <button class="tab" data-view="feed">Feed</button>
@@ -1290,6 +1291,7 @@ $('#dmVideoInput').addEventListener('change', e => {
 });
 
 document.addEventListener('click', e => {
+  if (e.target.closest('.brand')) { showView('home'); return; }
   const tab = e.target.closest('[data-view]');
   if (tab) { showView(tab.dataset.view); return; }
   const like = e.target.closest('[data-action="like"]');
