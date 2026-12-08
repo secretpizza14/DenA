@@ -61,6 +61,16 @@ Primary key: `(post_id, user_id)` — one like per person per post.
 | `body` | `text` | 1–280 chars |
 | `created_at` | `timestamptz` | default `now()` |
 
+### `home_items` — owner-curated main page
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `uuid` | primary key |
+| `author_id` | `uuid` | → `profiles.id` (the owner) |
+| `title` | `text` | optional, ≤60 chars |
+| `body` | `text` | 1–1000 chars |
+| `pinned` | `boolean` | default `false`; pinned items sort to the top |
+| `created_at` | `timestamptz` | default `now()` |
+
 ### Later (backlog)
 `invites`, `reports`, `notifications`.
 
@@ -79,6 +89,7 @@ Primary key: `(post_id, user_id)` — one like per person per post.
 | Profile photo | `profiles` + Storage |
 | Direct messages (text/photo/video) | `messages` + Storage |
 | Comments on posts | `comments` |
+| Main page notes / pins | `home_items` |
 | Unread / realtime delivery | Realtime on all tables |
 
 ## The 12-seat cap (server-side, shipped)
@@ -122,6 +133,15 @@ create policy "insert own comment" on public.comments for insert to authenticate
   with check (author_id = auth.uid());
 create policy "delete own comment or owner" on public.comments for delete to authenticated
   using (author_id = auth.uid() or public.is_owner());
+
+-- main page: everyone reads; only the owner adds, pins, deletes
+create policy "read home items" on public.home_items for select to authenticated using (true);
+create policy "owner insert home item" on public.home_items for insert to authenticated
+  with check (author_id = auth.uid() and public.is_owner());
+create policy "owner update home item" on public.home_items for update to authenticated
+  using (public.is_owner()) with check (public.is_owner());
+create policy "owner delete home item" on public.home_items for delete to authenticated
+  using (public.is_owner());
 ```
 
 `public.is_owner()` is `SECURITY DEFINER` so the policy can check the owner role
@@ -131,8 +151,9 @@ without recursive RLS.
 - The key in the page is Supabase's **publishable** key. Never ship `service_role`.
 - Media: one public bucket, `media` (`posts/…`, `avatars/…`, `dms/…`). Uploads use
   unique filenames so inserts never need an UPDATE policy.
-- **Realtime** is on for `profiles`, `posts`, `likes`, `messages`, `comments`; the
-  client reloads on any change.
+- **Realtime** is on for `profiles`, `posts`, `likes`, `messages`, `comments`,
+  `home_items`; the client reloads on any change.
 - If comments don't appear, run [`supabase/comments.sql`](supabase/comments.sql)
   (the main `schema.sql` also includes it for fresh installs).
+- If the main page says it needs setup, run [`supabase/home.sql`](supabase/home.sql).
 - The GitHub integration in Supabase (repo → migrations) is optional; run SQL in the dashboard first.

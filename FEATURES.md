@@ -10,6 +10,7 @@ Legend: ✅ shipped · 🟡 in progress · ⬜ planned · 💤 parked
 |---|---|---|
 | Dark card feed (3-col masonry) | ✅ | matches the reference layout |
 | Top nav bar (Feed / Messages / Roster / Me) | ✅ | was at the bottom in the reference |
+| Main page (owner notes, pin, delete) | ✅ | new default landing page |
 | Post text → appears instantly | ✅ | newest first, shared via Supabase |
 | Post a photo | ✅ | downscale to ≤900px, stored in Supabase Storage |
 | Photo chooser | ✅ | Library / Camera / Files on phones; Files on laptops |

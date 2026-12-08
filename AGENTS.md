@@ -7,7 +7,8 @@ Instructions for AI coding agents (and future-us) working on this project.
 A small social feed for a middle-school club. People join a **12-seat roster**
 (the door closes at 12), post text and photos, like each other's posts, and send
 each other **direct messages** (text, photos, small videos). A top bar switches
-between **Feed / Messages / Roster / Me** and toggles **dark / light** mode.
+between **Home / Feed / Messages / Roster / Me** and toggles **dark / light** mode.
+**Home** is the landing page and is curated by the owner.
 
 - **Live:** https://secretpizza14.github.io/DenA/
 - **Repo:** https://github.com/secretpizza14/DenA
@@ -70,12 +71,14 @@ state = {
   members: [{ id, name, avatar, role, seat, at }],   // ≤12
   posts: [{ id, text, img, authorId, authorName, at, likes: [userId] }],
   comments: { [postId]: [{ id, postId, body, authorId, authorName, at }] },
+  home: [{ id, title, body, pinned, authorId, authorName, at }],   // sorted pinned-first
   dms: { [peerId]: [{ id, from, kind: 'text'|'image'|'video', text, media, at }] }
 }
 ```
 
-- Tables (`profiles`, `posts`, `likes`, `messages`, storage bucket `media`) are
-  defined in `supabase/schema.sql`; `SCHEMA.md` documents them.
+- Tables (`profiles`, `posts`, `likes`, `messages`, `comments`, `home_items`,
+  storage bucket `media`) are defined in `supabase/schema.sql`; `SCHEMA.md`
+  documents them.
 - **Theme** and **accent color** are the only things kept in `localStorage`
   (`dena-theme`, `dena-accent`), so each browser can look different. The theme is
   read by a tiny inline `<head>` script so it applies before first paint.
@@ -83,7 +86,7 @@ state = {
   public URL — no more localStorage quota problem.
 - Videos are still capped ~1.2 MB client-side before upload (keep DMs light).
 - The first person to ever join becomes **owner** (DB trigger); owner can
-  edit/delete any post/profile.
+  edit/delete any post/profile and curate the **Home** page.
 
 ## Feature map
 
@@ -91,17 +94,21 @@ All in the main `<script>` of `index.html`:
 
 - **Boot/auth** — `boot()`, `handleSession(session)`, `joinWithName(name)` (signs
   in anonymously on first join), `leaveRoster()`, `signOut()`
-- **Data** — `loadAll()` pulls profiles/posts/likes/messages/comments;
-  `subscribeRealtime()` subscribes to `postgres_changes` on all five tables and
-  reloads. If `comments` is missing it warns once and keeps the rest working.
+- **Data** — `loadAll()` pulls profiles/posts/likes/messages/comments/home_items;
+  `subscribeRealtime()` subscribes to `postgres_changes` on all six tables and
+  reloads. If `comments` or `home_items` is missing it warns once and keeps the
+  rest working.
 - **Actions** — `addPost(text, img)`, `toggleLike(id)`, `deletePost(id)`,
   `addComment(postId, text)`, `deleteComment(id)`, `removeMember(id)`,
+  `addHomeItem(title, body, pinned)`, `toggleHomePin(id)`, `deleteHomeItem(id)`,
   `renameMe(name)`, `setAvatar(dataUrl)`, `sendDM(kind, payload)`,
   `uploadDataUrl(dataUrl, path)`
-- **Render** — `renderFeed()`, `renderRoster()`, `renderMe()`, `renderWho()`,
-  `renderDMs()`, `renderGate()` → `renderAll()`; `showView('feed'|'dms'|'roster'|'me')`;
+- **Render** — `renderHome()`, `renderFeed()`, `renderRoster()`, `renderMe()`,
+  `renderWho()`, `renderDMs()`, `renderGate()` → `renderAll()`;
+  `showView('home'|'feed'|'dms'|'roster'|'me')`;
   each card builds its own comments list in `cardHTML()` and submits via
-  `[data-action="comment-form"]`
+  `[data-action="comment-form"]`; main-page cards use `homeCardHTML()` and
+  `data-action="pin-home"` / `"delete-home"`
 - `shrinkImage(file, done, max)` — canvas downscale before upload (`max` defaults
   to 900; avatars use 300)
 - `avatarHTML(name, avatar)` — avatar with photo or colored initial
@@ -191,6 +198,9 @@ curl -s https://secretpizza14.github.io/DenA/ | grep -c "your marker"
 
 ## Known gaps
 
+- **Main page needs a migration.** Existing projects must run
+  [`supabase/home.sql`](supabase/home.sql) once; until then Home shows a one-time
+  "Main page needs setup" toast and the owner's Add button will error.
 - **Comments need a migration.** Existing projects must run
   [`supabase/comments.sql`](supabase/comments.sql) once; until then the feed shows a
   one-time "Comments need setup" toast and cards simply have no comments.

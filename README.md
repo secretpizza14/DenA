@@ -4,11 +4,12 @@
 
 A small social feed for the club. Join the **12-seat roster**, post text and
 photos, like each other's posts, and send **direct messages** (text, photos, small
-videos). Feed / Messages / Roster / Me live in a bar at the top, with a dark/light
-toggle.
+videos). Home / Feed / Messages / Roster / Me live in a bar at the top, with a
+dark/light toggle.
 
 ## What's inside
 
+- **Home** — the landing page; the owner adds notes, pins them to the top, and deletes them
 - **Feed** — 3-column masonry of post cards (2 on tablet, 1 on phone)
 - **Post** — text + optional photo; appears instantly, newest first
 - **Likes** — one heart per member per post

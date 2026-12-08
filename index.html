@@ -120,6 +120,45 @@ main{max-width:1180px;margin:0 auto;padding:20px 16px 0}
 .view{display:block}
 [hidden]{display:none !important}
 
+/* ---------- main page ---------- */
+.homehero{margin:2px 2px 20px}
+.homehero h1{
+  font-family:var(--pixel);font-size:40px;letter-spacing:2px;line-height:1.15;
+  color:var(--ink);text-shadow:2px 2px 0 var(--accent-dark);margin-bottom:8px;
+}
+.homehero p{color:var(--muted);font-size:14px;line-height:1.5;max-width:520px}
+.homeform input#homeTitle,
+.homeform textarea{
+  width:100%;background:var(--input);border:1px solid var(--line);
+  border-radius:10px;color:var(--ink);font-family:var(--body);
+  font-size:15px;padding:10px 14px;outline:none;
+}
+.homeform input#homeTitle{margin-bottom:8px}
+.homeform textarea{min-height:92px;resize:vertical;display:block;line-height:1.45}
+.homeform input:focus,.homeform textarea:focus{border-color:var(--accent)}
+.homeformrow{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px}
+.pincheck{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600;cursor:pointer;user-select:none}
+.pincheck input{width:17px;height:17px;accent-color:var(--accent);cursor:pointer}
+.homelist{display:flex;flex-direction:column;gap:14px}
+.homecard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.homecard.pinned{border-color:var(--accent)}
+.pinflag{
+  display:inline-block;font-size:10px;font-weight:800;letter-spacing:.5px;
+  text-transform:uppercase;color:var(--accent-ink);background:var(--accent);
+  padding:2px 9px;border-radius:999px;margin-bottom:9px;
+}
+.homecard h3{font-size:17px;font-weight:700;margin-bottom:6px;overflow-wrap:anywhere}
+.homebody{font-size:15px;line-height:1.5;color:var(--ink);overflow-wrap:anywhere}
+.homefoot{display:flex;align-items:center;gap:8px;margin-top:13px;flex-wrap:wrap}
+.homefoot .avatar{width:22px;height:22px;font-size:11px}
+.homeby{font-size:12px;color:var(--muted);flex:1;min-width:120px}
+.hact{
+  font-family:var(--body);font-size:12px;font-weight:700;
+  background:var(--card-2);border:1px solid var(--line);color:var(--ink);
+  border-radius:999px;padding:4px 11px;cursor:pointer;
+}
+.hact:hover{background:var(--hover)}
+
 /* ---------- composer ---------- */
 .composer{
   background:var(--card);border:1px solid var(--line);border-radius:14px;
@@ -365,7 +404,8 @@ main{max-width:1180px;margin:0 auto;padding:20px 16px 0}
 <header class="topbar">
   <div class="brand">D&amp;A</div>
   <nav class="tabs" aria-label="Sections">
-    <button class="tab active" data-view="feed">Feed</button>
+    <button class="tab active" data-view="home">Home</button>
+    <button class="tab" data-view="feed">Feed</button>
     <button class="tab" data-view="dms">Messages</button>
     <button class="tab" data-view="roster">Roster <span class="badge" id="rosterBadge">0/12</span></button>
     <button class="tab" data-view="me">Me</button>
@@ -378,8 +418,28 @@ main{max-width:1180px;margin:0 auto;padding:20px 16px 0}
 </header>
 
 <main>
+  <!-- HOME -->
+  <section class="view" id="view-home">
+    <div class="homehero">
+      <h1>Main page</h1>
+      <p>Club news, plans, and pinned notes. The owner keeps this page up to date.</p>
+    </div>
+    <form class="panel homeform" id="homeForm" hidden>
+      <h2>Add to the main page</h2>
+      <p class="hint">Only you (the owner) can add, pin, and delete here.</p>
+      <input id="homeTitle" maxlength="60" placeholder="Title (optional)" aria-label="Title">
+      <textarea id="homeText" maxlength="1000" placeholder="What's happening, plans, rules, anything…" aria-label="Main page text" required></textarea>
+      <div class="homeformrow">
+        <label class="pincheck"><input type="checkbox" id="homePin"> 📌 Pin to top</label>
+        <button class="btn" type="submit">Add</button>
+      </div>
+    </form>
+    <div class="homelist" id="homeList"></div>
+    <p class="empty" id="homeEmpty" hidden>Nothing here yet.</p>
+  </section>
+
   <!-- FEED -->
-  <section class="view" id="view-feed">
+  <section class="view" id="view-feed" hidden>
     <form class="composer" id="composer">
       <textarea id="postText" maxlength="280" placeholder="What are you posting?" aria-label="Post text"></textarea>
       <div class="composer-row">
@@ -487,8 +547,9 @@ const loadTheme = () => { try { return localStorage.getItem(THEME_KEY) === 'ligh
 const loadAccent = () => { try { const v = localStorage.getItem(ACCENT_KEY); return v && /^#[0-9a-f]{6}$/i.test(v) ? v : null; } catch (e) { return null; } };
 
 let state = {
-  me: null, members: [], posts: [], dms: {}, comments: {},
-  theme: loadTheme(), accent: loadAccent(), ready: false, authUser: null, needsName: false, commentsWarned: false
+  me: null, members: [], posts: [], dms: {}, comments: {}, home: [],
+  theme: loadTheme(), accent: loadAccent(), ready: false, authUser: null, needsName: false,
+  commentsWarned: false, homeWarned: false
 };
 let dmPeer = null;
 let pendingImg = null;
@@ -525,7 +586,7 @@ async function handleSession(session){
   state.authUser = session ? session.user : null;
   if (!session){
     state.me = null; state.ready = false; state.needsName = false;
-    state.members = []; state.posts = []; state.dms = {}; state.comments = {}; dmPeer = null;
+    state.members = []; state.posts = []; state.dms = {}; state.comments = {}; state.home = []; dmPeer = null;
     renderAll();
     return;
   }
@@ -589,14 +650,14 @@ async function leaveRoster(){
   if (!confirm('Leave the roster? Your seat frees up and your posts are removed.')) return;
   if (state.me) await sb.from('profiles').delete().eq('id', state.me);
   await signOut();
-  showView('feed');
+  showView('home');
 }
 
 async function signOut(){
   if (sb) await sb.auth.signOut();
   state.authUser = null;
   state.me = null; state.ready = false; state.needsName = false;
-  state.members = []; state.posts = []; state.dms = {}; state.comments = {}; dmPeer = null;
+  state.members = []; state.posts = []; state.dms = {}; state.comments = {}; state.home = []; dmPeer = null;
   renderAll();
 }
 
@@ -604,17 +665,22 @@ async function signOut(){
    data
    ============================================================ */
 async function loadAll(){
-  const [p, po, l, m, c] = await Promise.all([
+  const [p, po, l, m, c, ho] = await Promise.all([
     sb.from('profiles').select('*').order('seat', { ascending: true }),
     sb.from('posts').select('*').order('created_at', { ascending: false }),
     sb.from('likes').select('*'),
     sb.from('messages').select('*').order('created_at', { ascending: true }),
-    sb.from('comments').select('*').order('created_at', { ascending: true })
+    sb.from('comments').select('*').order('created_at', { ascending: true }),
+    sb.from('home_items').select('*')
   ]);
   if (p.error){ toast(p.error.message); return; }
   if (c.error && !state.commentsWarned){
     state.commentsWarned = true;
     toast('Comments need setup: run supabase/comments.sql');
+  }
+  if (ho.error && !state.homeWarned){
+    state.homeWarned = true;
+    toast('Main page needs setup: run supabase/home.sql');
   }
 
   state.members = (p.data || []).map(mapProfile);
@@ -649,6 +715,12 @@ async function loadAll(){
   });
   state.comments = byPost;
 
+  state.home = (ho.error ? [] : (ho.data || [])).map(r => ({
+    id: r.id, title: r.title, body: r.body, pinned: !!r.pinned,
+    authorId: r.author_id, authorName: nameById[r.author_id] || 'unknown',
+    at: new Date(r.created_at).getTime()
+  })).sort((a, b) => (b.pinned - a.pinned) || (b.at - a.at));
+
   state.ready = true;
   renderAll();
 }
@@ -662,6 +734,7 @@ function subscribeRealtime(){
     .on('postgres_changes', { event: '*', schema: 'public', table: 'likes' }, refresh)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, refresh)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'comments' }, refresh)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'home_items' }, refresh)
     .subscribe();
 }
 
@@ -720,6 +793,39 @@ async function deleteComment(id){
   const { error } = await sb.from('comments').delete().eq('id', id);
   if (error) return toast(error.message);
   await loadAll();
+}
+
+/* ---------- main page (owner-curated) ---------- */
+async function addHomeItem(title, body, pinned){
+  if (!isOwner()) return toast('Only the owner can add to the main page');
+  title = (title || '').trim().slice(0, 60) || null;
+  body = (body || '').trim().slice(0, 1000);
+  if (!body) return toast('Write something first');
+  const { error } = await sb.from('home_items').insert({
+    author_id: state.me, title, body, pinned: !!pinned
+  });
+  if (error) return toast(error.message);
+  await loadAll();
+  toast(pinned ? 'Pinned to the main page' : 'Added to the main page');
+}
+
+async function deleteHomeItem(id){
+  if (!isOwner()) return toast('Only the owner can delete here');
+  if (!confirm('Delete this from the main page?')) return;
+  const { error } = await sb.from('home_items').delete().eq('id', id);
+  if (error) return toast(error.message);
+  await loadAll();
+  toast('Deleted');
+}
+
+async function toggleHomePin(id){
+  if (!isOwner()) return toast('Only the owner can pin here');
+  const item = state.home.find(x => x.id === id);
+  if (!item) return;
+  const { error } = await sb.from('home_items').update({ pinned: !item.pinned }).eq('id', id);
+  if (error) return toast(error.message);
+  await loadAll();
+  toast(item.pinned ? 'Unpinned' : 'Pinned to the top');
 }
 
 async function removeMember(id){
@@ -819,6 +925,39 @@ function cardHTML(p){
       </div>
     </div>
   </article>`;
+}
+
+function homeCardHTML(h){
+  const owner = isOwner();
+  const head = h.pinned ? '<span class="pinflag">📌 Pinned</span>' : '';
+  const title = h.title ? `<h3>${esc(h.title)}</h3>` : '';
+  const pin = owner
+    ? `<button class="hact" type="button" data-action="pin-home" data-id="${h.id}">${h.pinned ? 'Unpin' : '📌 Pin'}</button>` : '';
+  const del = owner
+    ? `<button class="delbtn" data-action="delete-home" data-id="${h.id}" title="Delete" aria-label="Delete">✕</button>` : '';
+  return `<article class="homecard${h.pinned ? ' pinned' : ''}">
+    ${head}
+    ${title}
+    <p class="homebody">${esc(h.body).replace(/\n/g, '<br>')}</p>
+    <div class="homefoot">
+      ${avatarHTML(h.authorName, (memberById(h.authorId) || {}).avatar)}
+      <span class="homeby">${esc(h.authorName)} · ${new Date(h.at).toLocaleDateString()}</span>
+      ${pin}${del}
+    </div>
+  </article>`;
+}
+
+function renderHome(){
+  const owner = isOwner();
+  const form = $('#homeForm');
+  if (form) form.hidden = !owner;
+  const items = state.home || [];
+  $('#homeList').innerHTML = items.map(homeCardHTML).join('');
+  const empty = $('#homeEmpty');
+  empty.hidden = items.length > 0;
+  empty.textContent = owner
+    ? 'Nothing here yet — add your first note above.'
+    : 'Nothing here yet. The owner will post club news here.';
 }
 
 function renderFeed(){
@@ -952,7 +1091,7 @@ function renderGate(){
 }
 
 function renderAll(){
-  renderWho(); renderFeed(); renderRoster(); renderMe(); renderDMs(); renderGate(); applyTheme();
+  renderWho(); renderHome(); renderFeed(); renderRoster(); renderMe(); renderDMs(); renderGate(); applyTheme();
 }
 
 /* ============================================================
@@ -1098,6 +1237,18 @@ $('#composer').addEventListener('submit', e => {
   addPost(text, img);
 });
 
+$('#homeForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const title = $('#homeTitle').value;
+  const body = $('#homeText').value;
+  const pinned = $('#homePin').checked;
+  if (!body.trim()) return toast('Write something first');
+  $('#homeTitle').value = '';
+  $('#homeText').value = '';
+  $('#homePin').checked = false;
+  addHomeItem(title, body, pinned);
+});
+
 $('#whoBtn').addEventListener('click', () => showView('me'));
 $('#themeBtn').addEventListener('click', toggleTheme);
 
@@ -1147,6 +1298,10 @@ document.addEventListener('click', e => {
   if (del) { deletePost(del.dataset.id); return; }
   const dcom = e.target.closest('[data-action="delete-comment"]');
   if (dcom) { deleteComment(dcom.dataset.id); return; }
+  const pinHome = e.target.closest('[data-action="pin-home"]');
+  if (pinHome) { toggleHomePin(pinHome.dataset.id); return; }
+  const delHome = e.target.closest('[data-action="delete-home"]');
+  if (delHome) { deleteHomeItem(delHome.dataset.id); return; }
   const rm = e.target.closest('[data-action="remove-member"]');
   if (rm) { removeMember(rm.dataset.id); return; }
   if (e.target.closest('#signOutBtn')) { leaveRoster(); return; }
