@@ -12,6 +12,7 @@ Legend: ✅ shipped · 🟡 in progress · ⬜ planned · 💤 parked
 | Top nav bar (Feed / Roster / Me) | ✅ | was at the bottom in the reference |
 | Post text → appears instantly | ✅ | newest first |
 | Post a photo | ✅ | client-side downscale to ≤900px |
+| Photo chooser | ✅ | Library / Camera / Files on phones; Files on laptops |
 | Likes | ✅ | one per member per post |
 | Roster capped at 12 | ✅ | client-side for now; server-side in SCHEMA.md |
 | Join gate | ✅ | name required, locked when full |

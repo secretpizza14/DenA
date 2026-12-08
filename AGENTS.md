@@ -79,6 +79,10 @@ All in `index.html`:
   → `renderAll()`
 - `showView('feed' | 'roster' | 'me')`
 - `shrinkImage(file, done)` — canvas downscale before save
+- Photo chooser — `#photoBtn` opens `#photoMenu`: phones get Photo library /
+  Take a photo / Choose file; laptops get the Files dialog only (a browser cannot
+  reach the macOS Photos app, and the note says so). `onPick()` handles both
+  hidden inputs and clears `value` so the same file can be re-picked.
 - `toast(msg)` — bottom status pill
 - `CAP = 12`
 

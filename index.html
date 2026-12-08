@@ -91,9 +91,26 @@ main{max-width:1180px;margin:0 auto;padding:20px 16px 0}
 .filebtn{
   font-size:14px;font-weight:600;color:var(--ink);
   background:#3a3a3a;border-radius:999px;padding:9px 16px;cursor:pointer;
-  user-select:none;
+  user-select:none;border:0;font-family:var(--body);
 }
 .filebtn:hover{background:#444}
+.photowrap{position:relative}
+.photomenu{
+  position:absolute;top:calc(100% + 8px);left:0;z-index:30;
+  min-width:230px;background:#2f2f2f;border:1px solid var(--line);
+  border-radius:12px;padding:6px;box-shadow:0 14px 34px rgba(0,0,0,.55);
+}
+.photomenu button{
+  display:flex;align-items:center;gap:10px;width:100%;
+  background:transparent;border:0;color:var(--ink);text-align:left;
+  font-family:var(--body);font-size:14px;font-weight:600;
+  padding:10px 12px;border-radius:8px;cursor:pointer;
+}
+.photomenu button:hover{background:#3d3d3d}
+.photomote{
+  font-size:11px;color:var(--muted);padding:6px 12px 4px;
+  line-height:1.45;border-top:1px solid var(--line);margin-top:5px;
+}
 #preview{margin-top:12px}
 #preview img{max-width:220px;border-radius:10px;display:block}
 
@@ -233,7 +250,17 @@ main{max-width:1180px;margin:0 auto;padding:20px 16px 0}
     <form class="composer" id="composer">
       <textarea id="postText" maxlength="280" placeholder="What are you posting?" aria-label="Post text"></textarea>
       <div class="composer-row">
-        <label class="filebtn">📷 Photo<input type="file" id="postImg" accept="image/*" hidden></label>
+        <div class="photowrap">
+          <button class="filebtn" type="button" id="photoBtn" aria-haspopup="menu" aria-expanded="false">📷 Photo</button>
+          <div class="photomenu" id="photoMenu" role="menu" hidden>
+            <button type="button" role="menuitem" data-src="library">🖼️ Photo library</button>
+            <button type="button" role="menuitem" data-src="camera">📸 Take a photo</button>
+            <button type="button" role="menuitem" data-src="files">📁 Choose file</button>
+            <p class="photomote" id="photoNote"></p>
+          </div>
+        </div>
+        <input type="file" id="fileInput" accept="image/*" hidden>
+        <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden>
         <span class="imgnote" id="imgName">No photo</span>
         <button class="btn" type="submit" id="postBtn">Post</button>
       </div>
@@ -475,20 +502,60 @@ $('#composer').addEventListener('submit', e => {
   addPost(text, pendingImg);
   $('#postText').value = '';
   pendingImg = null;
-  $('#postImg').value = '';
   $('#imgName').textContent = 'No photo';
   $('#preview').innerHTML = '';
 });
 
-$('#postImg').addEventListener('change', e => {
+/* photo chooser: phones get Library / Camera / Files, laptops get the Files
+   dialog (a browser cannot reach the macOS Photos app) */
+const isTouch = window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+
+function closePhotoMenu(){
+  $('#photoMenu').hidden = true;
+  $('#photoBtn').setAttribute('aria-expanded', 'false');
+}
+
+$('#photoBtn').addEventListener('click', () => {
+  if (!$('#photoMenu').hidden) { closePhotoMenu(); return; }
+  $('#photoMenu').hidden = false;
+  $('#photoBtn').setAttribute('aria-expanded', 'true');
+});
+
+$('#photoMenu').addEventListener('click', e => {
+  const item = e.target.closest('[data-src]');
+  if (!item) return;
+  closePhotoMenu();
+  if (item.dataset.src === 'camera') $('#cameraInput').click();
+  else $('#fileInput').click();
+});
+
+document.addEventListener('click', e => {
+  if (!e.target.closest('.photowrap')) closePhotoMenu();
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closePhotoMenu();
+});
+
+function onPick(e){
   const file = e.target.files && e.target.files[0];
+  e.target.value = '';            // allow picking the same file again
   if (!file) return;
   shrinkImage(file, dataUrl => {
     pendingImg = dataUrl;
     $('#imgName').textContent = file.name;
     $('#preview').innerHTML = `<img src="${dataUrl}" alt="preview">`;
   });
-});
+}
+$('#fileInput').addEventListener('change', onPick);
+$('#cameraInput').addEventListener('change', onPick);
+
+if (isTouch) {
+  $('#photoNote').textContent = 'Pick from your photo library or the Files app.';
+} else {
+  $('#photoMenu [data-src="library"]').hidden = true;
+  $('#photoMenu [data-src="camera"]').hidden = true;
+  $('#photoNote').textContent = "Browsers can't open the Photos app — this opens your Files dialog.";
+}
 
 $('#addMemberForm').addEventListener('submit', e => {
   e.preventDefault();
