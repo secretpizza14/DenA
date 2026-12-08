@@ -66,6 +66,7 @@ state = {
   needsName,                // signed in but has no profile row yet
   ready,                    // profiles + posts + likes + messages loaded
   theme: 'dark' | 'light',
+  accent: '#rrggbb' | null,   // custom accent color (null = theme default)
   members: [{ id, name, avatar, role, seat, at }],   // ≤12
   posts: [{ id, text, img, authorId, authorName, at, likes: [userId] }],
   comments: { [postId]: [{ id, postId, body, authorId, authorName, at }] },
@@ -75,8 +76,9 @@ state = {
 
 - Tables (`profiles`, `posts`, `likes`, `messages`, storage bucket `media`) are
   defined in `supabase/schema.sql`; `SCHEMA.md` documents them.
-- **Theme** is the only thing kept in `localStorage` (`dena-theme`), read by the
-  tiny inline `<head>` script so it applies before first paint.
+- **Theme** and **accent color** are the only things kept in `localStorage`
+  (`dena-theme`, `dena-accent`), so each browser can look different. The theme is
+  read by a tiny inline `<head>` script so it applies before first paint.
 - Photos/videos upload to Supabase Storage (`media` bucket) and the row stores the
   public URL — no more localStorage quota problem.
 - Videos are still capped ~1.2 MB client-side before upload (keep DMs light).
@@ -104,6 +106,10 @@ All in the main `<script>` of `index.html`:
   to 900; avatars use 300)
 - `avatarHTML(name, avatar)` — avatar with photo or colored initial
 - `toggleTheme()` / `applyTheme()` — persist to `localStorage['dena-theme']`
+- Accent color — `applyAccent()`, `setAccent(hex)`, `resetAccent()`; the top-bar 🎨
+  opens `#accentMenu` with a native `<input type="color">` wheel plus presets.
+  It sets `--accent`, `--accent-ink` (auto black/white for contrast) and
+  `--accent-dark`; stored in `localStorage['dena-accent']`
 - Messages — the open conversation is the in-memory `dmPeer`; attaches use
   `#dmPhotoInput` / `#dmVideoInput`
 - Owner controls render a `✕` on any post (`data-action="delete-post"`) and on
