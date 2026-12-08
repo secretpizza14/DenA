@@ -462,9 +462,11 @@ function mapProfile(r){
 async function boot(){
   applyTheme();
   if (!sb){ renderAll(); return; }
+  // Register before reading the session so we don't miss the one supabase-js
+  // parses from a magic-link hash (#access_token=…) on first load.
+  sb.auth.onAuthStateChange((_event, session) => { handleSession(session); });
   const { data } = await sb.auth.getSession();
   await handleSession(data.session);
-  sb.auth.onAuthStateChange((_event, session) => { handleSession(session); });
   subscribeRealtime();
 }
 
