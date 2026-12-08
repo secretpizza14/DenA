@@ -101,25 +101,13 @@ body{
   font-size:16px;cursor:pointer;
 }
 .themebtn:hover{background:var(--hover)}
-.topactions{display:flex;align-items:center;gap:8px}
-.accentmenu{
-  position:absolute;top:calc(100% + 4px);right:18px;z-index:60;
-  width:236px;background:var(--menu);border:1px solid var(--line);
-  border-radius:14px;padding:14px;box-shadow:0 14px 34px var(--shadow);
-}
-.accenthead{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
-.accenthead h3{font-size:13px;font-weight:700}
-.accentreset{
-  background:transparent;border:0;color:var(--muted);font-size:12px;
-  cursor:pointer;padding:2px 6px;border-radius:6px;font-family:var(--body);
-}
-.accentreset:hover{background:var(--hover);color:var(--ink)}
-.accentpick{display:flex;align-items:center;gap:10px;margin-bottom:12px;cursor:pointer}
+.accentpick{display:flex;align-items:center;gap:12px;margin-bottom:12px}
 .accentpick input[type=color]{
-  width:54px;height:38px;flex:none;padding:2px;border:1px solid var(--line);
+  width:56px;height:42px;flex:none;padding:2px;border:1px solid var(--line);
   border-radius:10px;background:var(--input);cursor:pointer;
 }
-.accentpick span{font-size:12px;color:var(--muted);line-height:1.3}
+.accentcopy b{display:block;font-size:14px;font-weight:700;margin-bottom:2px}
+.accentcopy span{font-size:12px;color:var(--muted);line-height:1.35}
 .accentpresets{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
 .swatch{
   height:24px;border-radius:7px;border:1px solid var(--line);
@@ -382,21 +370,7 @@ main{max-width:1180px;margin:0 auto;padding:20px 16px 0}
     <button class="tab" data-view="roster">Roster <span class="badge" id="rosterBadge">0/12</span></button>
     <button class="tab" data-view="me">Me</button>
   </nav>
-  <div class="topactions">
-    <button class="themebtn" id="themeBtn" type="button" title="Switch theme" aria-label="Switch theme">☀️</button>
-    <button class="themebtn" id="accentBtn" type="button" title="Choose accent color" aria-label="Choose accent color" aria-expanded="false">🎨</button>
-    <div class="accentmenu" id="accentMenu" hidden>
-      <div class="accenthead">
-        <h3>Accent color</h3>
-        <button class="accentreset" type="button" id="accentReset">Reset</button>
-      </div>
-      <label class="accentpick">
-        <input type="color" id="accentColor" value="#8fe36a" aria-label="Accent color">
-        <span>Tap the swatch to open the color wheel</span>
-      </label>
-      <div class="accentpresets" id="accentPresets"></div>
-    </div>
-  </div>
+  <button class="themebtn" id="themeBtn" type="button" title="Switch theme" aria-label="Switch theme">☀️</button>
   <button class="who" id="whoBtn" type="button" title="Go to Me">
     <span class="avatar" id="whoAvatar" style="--c:140">?</span>
     <span id="whoName">Not joined</span>
@@ -443,7 +417,7 @@ main{max-width:1180px;margin:0 auto;padding:20px 16px 0}
   <section class="view" id="view-roster" hidden>
     <div class="panel">
       <h2>Roster <span class="count" id="rosterCount">0/12</span></h2>
-      <p class="hint">Twelve seats. Once all twelve are filled the door closes — nobody else can join. Send friends the link and they sign in with their own email.</p>
+      <p class="hint">Twelve seats. Once all twelve are filled the door closes — nobody else can join. Send friends the link and they pick a name.</p>
       <div class="slots" id="slots"></div>
     </div>
   </section>
@@ -451,6 +425,19 @@ main{max-width:1180px;margin:0 auto;padding:20px 16px 0}
   <!-- ME -->
   <section class="view" id="view-me" hidden>
     <div class="panel" id="mePanel"></div>
+    <div class="panel" id="customizePanel">
+      <h2>Customize</h2>
+      <p class="hint">Pick an accent color for your view. It's saved on this device, so friends can keep their own.</p>
+      <div class="accentpick">
+        <input type="color" id="accentColor" value="#8fe36a" aria-label="Accent color">
+        <div class="accentcopy">
+          <b>Accent color</b>
+          <span>Tap the swatch to open the color wheel.</span>
+        </div>
+      </div>
+      <div class="accentpresets" id="accentPresets"></div>
+      <button class="btn ghost" type="button" id="accentReset" style="margin-top:14px">Reset to default</button>
+    </div>
     <input type="file" id="avatarInput" accept="image/*" hidden>
   </section>
 </main>
@@ -1114,36 +1101,17 @@ $('#composer').addEventListener('submit', e => {
 $('#whoBtn').addEventListener('click', () => showView('me'));
 $('#themeBtn').addEventListener('click', toggleTheme);
 
-/* ---------- accent picker ---------- */
+/* ---------- accent picker (Me → Customize) ---------- */
 $('#accentPresets').innerHTML = PRESETS.map(c =>
   `<button class="swatch" type="button" data-accent="${c}" style="--sw:${c}" title="${c}" aria-label="Use ${c}"></button>`
 ).join('');
 
-function closeAccentMenu(){
-  const m = $('#accentMenu');
-  if (m) m.hidden = true;
-  const b = $('#accentBtn');
-  if (b) b.setAttribute('aria-expanded', 'false');
-}
-
-$('#accentBtn').addEventListener('click', () => {
-  const menu = $('#accentMenu');
-  const open = menu.hidden;
-  menu.hidden = !open;
-  $('#accentBtn').setAttribute('aria-expanded', String(open));
-});
 $('#accentColor').addEventListener('input', e => setAccent(e.target.value));
 $('#accentColor').addEventListener('change', e => setAccent(e.target.value));
 $('#accentReset').addEventListener('click', resetAccent);
 $('#accentPresets').addEventListener('click', e => {
   const b = e.target.closest('[data-accent]');
   if (b) setAccent(b.dataset.accent);
-});
-document.addEventListener('click', e => {
-  if (!e.target.closest('.topactions')) closeAccentMenu();
-});
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') closeAccentMenu();
 });
 
 $('#avatarInput').addEventListener('change', e => {

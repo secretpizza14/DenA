@@ -106,10 +106,11 @@ All in the main `<script>` of `index.html`:
   to 900; avatars use 300)
 - `avatarHTML(name, avatar)` — avatar with photo or colored initial
 - `toggleTheme()` / `applyTheme()` — persist to `localStorage['dena-theme']`
-- Accent color — `applyAccent()`, `setAccent(hex)`, `resetAccent()`; the top-bar 🎨
-  opens `#accentMenu` with a native `<input type="color">` wheel plus presets.
-  It sets `--accent`, `--accent-ink` (auto black/white for contrast) and
-  `--accent-dark`; stored in `localStorage['dena-accent']`
+- Accent color — `applyAccent()`, `setAccent(hex)`, `resetAccent()`; lives in the
+  **Me** view inside `#customizePanel` ("Customize") with a native
+  `<input type="color">` wheel plus presets and Reset. It sets `--accent`,
+  `--accent-ink` (auto black/white for contrast) and `--accent-dark`; stored in
+  `localStorage['dena-accent']`
 - Messages — the open conversation is the in-memory `dmPeer`; attaches use
   `#dmPhotoInput` / `#dmVideoInput`
 - Owner controls render a `✕` on any post (`data-action="delete-post"`) and on

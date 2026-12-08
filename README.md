@@ -17,7 +17,7 @@ toggle.
 - **Roster** — exactly 12 seats, enforced by the database; when the 12th fills, the door closes
 - **Me** — profile photo, your posts, likes received, rename, sign out
 - **Dark / light mode** — one tap, remembered
-- **Accent color** — 🎨 wheel in the top bar; pick any color (saved per browser)
+- **Accent color** — open **Me → Customize** for the color wheel and presets (saved per browser)
 - **Name-only join** — type a name and you're in; no email, no password
 - **Owner** — the first person to join can delete any post and remove members
 - **Shared + live** — data lives in Supabase and updates in real time

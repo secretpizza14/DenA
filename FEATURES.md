@@ -18,7 +18,7 @@ Legend: ✅ shipped · 🟡 in progress · ⬜ planned · 💤 parked
 | Join gate | ✅ | name required, locked when full |
 | Me page (stats, rename, sign out) | ✅ | |
 | Dark / light theme toggle | ✅ | saved per browser, no flash |
-| Accent color wheel | ✅ | 🎨 in top bar; presets + any color, saved per browser |
+| Accent color wheel | ✅ | Me → Customize; presets + any color, saved per browser |
 | Profile photo | ✅ | 300px, stored in Supabase Storage |
 | Direct messages | ✅ | text, photo, small video, real delivery |
 | Name-only sign-in (anonymous) | ✅ | no email/password; enable in Supabase |
