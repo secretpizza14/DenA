@@ -13,18 +13,25 @@ toggle.
 - **Post** — text + optional photo; appears instantly, newest first
 - **Likes** — one heart per member per post
 - **Messages** — 1:1 DMs with text, photos, and small videos
-- **Roster** — exactly 12 seats; when the 12th fills, the door closes
-- **Me** — profile photo, your posts, likes received, rename, leave
+- **Roster** — exactly 12 seats, enforced by the database; when the 12th fills, the door closes
+- **Me** — profile photo, your posts, likes received, rename, sign out
 - **Dark / light mode** — one tap, remembered
-- Everything saves in `localStorage` for now (per browser)
+- **Sign in** — email magic link (no password)
+- **Owner** — the first person to join can delete any post and remove members
+- **Shared + live** — data lives in Supabase and updates in real time
 
 ## Planned
 
-Real accounts and a shared feed via **Supabase**. The table map, the 12-seat
-database trigger, and the RLS policies are sketched in `SCHEMA.md`; the backlog
-is in `FEATURES.md`.
+Unread badges, comments, invite links, notifications, and reporting. The table
+map and RLS live in `SCHEMA.md`; the backlog is in `FEATURES.md`.
+
+## Backend
+
+Supabase project **DenA** (`zsjeiwwfdskjxwqwzril`). Run `supabase/schema.sql`
+once in the SQL Editor. Set **Authentication → URL Configuration** Site URL and
+Redirect URLs to the live URL so magic links return here.
 
 ## Run it
 
-Open `index.html` in a browser. No build step, no dependencies, no network
-requests.
+Open `index.html` in a browser (it needs network access for Supabase). No build
+step, no bundler.

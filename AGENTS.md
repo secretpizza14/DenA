@@ -18,90 +18,93 @@ between **Feed / Messages / Roster / Me** and toggles **dark / light** mode.
 
 ## Hard constraints
 
-- **One self-contained `index.html`.** All CSS, JS, and the font are inline. No
-  build step, no npm, no bundler, no external CSS/JS/font files.
+- **One self-contained `index.html`.** All CSS, app JS, and the font are inline.
+  No build step, no npm, no bundler. The **only** external script is the Supabase
+  JS SDK from jsDelivr (`@supabase/supabase-js@2`).
 - **No Google, no Firebase.** Levi explicitly does not want Google involvement.
   The approved backend is **Supabase**, using only the public `anon` key in the
   page and Row Level Security on the database. Ask before adding any other
   service, account, analytics, or tracker.
 - **Never commit secrets.** The site is public. No API keys with write power,
-  passwords, or tokens in the page or repo. Only the `anon` key may ship.
-- **Keep it working offline.** Opening the file directly must still work.
+  passwords, or tokens in the page or repo. The Supabase **publishable** key is
+  public by design and is the only key that may ship. Never ship `service_role`.
+- **Needs the network.** Data lives in Supabase now, so opening the file offline
+  shows a "Could not connect" gate. Keep that failure graceful; don't crash.
 - **Keep the theme.** Dark charcoal cards with a lime accent, plus a light mode
   (both driven by CSS variables). Pixel wordmark, rounded cards. Don't redesign
   without being asked.
 - **Respect `prefers-reduced-motion`** if animation is ever added.
 - **Escape all user text** with `esc()` before inserting into HTML.
-- **The 12-seat cap is client-side today and therefore bypassable.** Real
-  enforcement must live in the database — see `SCHEMA.md`.
+- **The 12-seat cap is enforced by the database** (`profiles_before_insert`
+  trigger). Don't remove it; the client check is only for friendlier UX.
 
 ## Stack
 
-- Vanilla HTML/CSS/JS, one file.
+- Vanilla HTML/CSS/JS, one file, plus the Supabase JS SDK from jsDelivr.
 - ByteBounce (Medium) embedded as a base64 `@font-face`, used only for the
   wordmark and the join logo; body copy is system sans.
-- No framework. Rendering is manual: mutate `state`, call `renderAll()`, which
-  saves and repaints.
-- Persistence today is `localStorage` (per browser, not shared).
+- No framework. Rendering is manual: mutate `state`, call `renderAll()`.
+- **Backend:** Supabase (Postgres + Auth + Storage + Realtime). Config constants
+  at the top of the script:
+  - `SB_URL = 'https://zsjeiwwfdskjxwqwzril.supabase.co'`
+  - `SB_KEY = 'sb_publishable_…'` (public publishable key — safe to ship)
+- **Auth:** email **magic link** (`sb.auth.signInWithOtp`). The redirect target is
+  `location.origin + location.pathname`; it must be whitelisted in Supabase
+  **Authentication → URL Configuration** (Site URL + Redirect URLs).
 - Feed layout is CSS multi-column masonry (`columns: 3` → 2 → 1).
 
 ## Data model
 
-`state` is stored under `localStorage["dena-v1"]`:
+Live data is read from Supabase into an in-memory `state` on each load:
 
 ```js
-{
-  me: memberId | null,          // the member id of whoever joined on this browser
+state = {
+  me: profileId | null,     // profiles.id for the signed-in user
+  authUser,                 // supabase session user (null when signed out)
+  needsName,                // signed in but has no profile row yet
+  ready,                    // profiles + posts + likes + messages loaded
   theme: 'dark' | 'light',
-  members: [{ id, name, at, avatar }],  // roster, max 12 (CAP); avatar = 300px data URL
-  posts: [{
-    id, text, img,              // img is a downscaled JPEG data URL or null
-    authorId, authorName,       // name is snapshotted at post time
-    at, likes: [memberId]
-  }],
-  dms: {                        // keyed by the other member's id
-    [peerId]: [{ id, from, kind: 'text' | 'image' | 'video', text, media, at }]
-  }
+  members: [{ id, name, avatar, role, seat, at }],   // ≤12
+  posts: [{ id, text, img, authorId, authorName, at, likes: [userId] }],
+  dms: { [peerId]: [{ id, from, kind: 'text'|'image'|'video', text, media, at }] }
 }
 ```
 
-- `theme` is also read by a tiny inline `<head>` script so the saved theme applies
-  before first paint (no flash).
-- `state.dms` is local-only: it's a demo inbox on this browser, not real delivery.
-- Videos are capped at ~1 MB before being stored as a data URL (localStorage).
-
-- The old `dnd-party-prep-v1` key (the original party planner) is left untouched.
-- Photos are downscaled to ≤900px, JPEG ~0.82, before storing, to stay under the
-  localStorage quota.
-- Missing arrays are repaired on load; keep that pattern so old saves never crash.
-
-The **target** Postgres schema (profiles / posts / likes / messages, the 12-seat
-trigger, RLS, and the owner role) lives in `SCHEMA.md`, with runnable SQL in
-`supabase/schema.sql`.
+- Tables (`profiles`, `posts`, `likes`, `messages`, storage bucket `media`) are
+  defined in `supabase/schema.sql`; `SCHEMA.md` documents them.
+- **Theme** is the only thing kept in `localStorage` (`dena-theme`), read by the
+  tiny inline `<head>` script so it applies before first paint.
+- Photos/videos upload to Supabase Storage (`media` bucket) and the row stores the
+  public URL — no more localStorage quota problem.
+- Videos are still capped ~1.2 MB client-side before upload (keep DMs light).
+- The first person to ever join becomes **owner** (DB trigger); owner can
+  edit/delete any post/profile.
 
 ## Feature map
 
-All in `index.html`:
+All in the main `<script>` of `index.html`:
 
-- `join(name)` — claim a seat (blocked at `CAP`), set `state.me`
-- `leave()` — release your seat; posts stay
-- `addMember(name)` — add a roster member (demo helper for the local build)
-- `addPost(text, img)` / `toggleLike(id)`
-- `renderFeed()`, `renderRoster()`, `renderMe()`, `renderWho()`, `renderGate()`
-  → `renderAll()`
-- `showView('feed' | 'roster' | 'me')`
-- `shrinkImage(file, done, max)` — canvas downscale before save (`max` defaults to
-  900; avatars use 300)
+- **Boot/auth** — `boot()`, `handleSession(session)`, `sendMagic(email)`,
+  `joinWithName(name)`, `signOut()`
+- **Data** — `loadAll()` pulls profiles/posts/likes/messages; `subscribeRealtime()`
+  subscribes to `postgres_changes` on all four tables and reloads
+- **Actions** — `addPost(text, img)`, `toggleLike(id)`, `deletePost(id)`,
+  `removeMember(id)`, `renameMe(name)`, `setAvatar(dataUrl)`,
+  `sendDM(kind, payload)`, `uploadDataUrl(dataUrl, path)`
+- **Render** — `renderFeed()`, `renderRoster()`, `renderMe()`, `renderWho()`,
+  `renderDMs()`, `renderGate()` → `renderAll()`; `showView('feed'|'dms'|'roster'|'me')`
+- `shrinkImage(file, done, max)` — canvas downscale before upload (`max` defaults
+  to 900; avatars use 300)
 - `avatarHTML(name, avatar)` — avatar with photo or colored initial
-- `toggleTheme()` / `applyTheme()` — persist `state.theme` and repaint
-- Messages — `renderDMs()`, `sendDM(kind, payload)`, `dmBubble(msg)`; the open
-  conversation is the in-memory `dmPeer`; attaches use `#dmPhotoInput` /
-  `#dmVideoInput`
+- `toggleTheme()` / `applyTheme()` — persist to `localStorage['dena-theme']`
+- Messages — the open conversation is the in-memory `dmPeer`; attaches use
+  `#dmPhotoInput` / `#dmVideoInput`
+- Owner controls render a `✕` on any post (`data-action="delete-post"`) and on
+  other members in the roster (`data-action="remove-member"`)
 - Photo chooser — `#photoBtn` opens `#photoMenu`: phones get Photo library /
   Take a photo / Choose file; laptops get the Files dialog only (a browser cannot
   reach the macOS Photos app, and the note tells the user to drag a photo onto the
-  Desktop first). `onPick()` handles both hidden inputs and clears `value` so the
-  same file can be re-picked.
+  Desktop first). `onPick()` clears `value` so the same file can be re-picked.
 - `toast(msg)` — bottom status pill
 - `CAP = 12`
 
@@ -174,17 +177,20 @@ curl -s https://secretpizza14.github.io/DenA/ | grep -c "your marker"
 
 ## Known gaps
 
-- **Local-only.** Each browser has its own `state`; there are no accounts, no
-  shared feed, and **no real message delivery** yet. Supabase is the approved path
-  — blocked on the project **URL** and **anon key**.
-- **The 12-seat cap is enforced in JS only.** Bypassable; move it to a DB trigger
-  (`SCHEMA.md`) when the backend lands.
-- **Photos live in localStorage**, so the quota is small. Move to Supabase
-  Storage later.
-- **No moderation**, reporting, or deleting other people's posts.
-- A static GitHub Pages site cannot read a file on Levi's computer. Real
-  accounts/shared data need a server or hosted backend; that is why Supabase
-  exists here. Do not propose a local file as the database.
+- **Magic links need URL config.** If Supabase **Authentication → URL
+  Configuration** doesn't list the live URL, emailed links bounce to
+  `localhost:3000`. Site URL and Redirect URLs should both include
+  `https://secretpizza14.github.io/DenA/`.
+- **Owner = first join.** Whoever joins first owns the site. Levi must join
+  before sharing the link, or a friend becomes owner.
+- **Realtime is coarse.** Every change triggers a full `loadAll()`; fine at this
+  size, but don't scale it without batching/throttling.
+- **Storage has insert+read policies only.** Uploads use unique filenames, so
+  re-uploading never needs UPDATE. Add update/delete policies if you ever reuse
+  paths.
+- **Moderation** is limited to owner delete/remove. No reporting.
+- A static GitHub Pages site cannot read a file on Levi's computer; Supabase is
+  the server. Do not propose a local file as the database.
 
 ## When in doubt
 

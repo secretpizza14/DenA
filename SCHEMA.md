@@ -1,7 +1,7 @@
 # SCHEMA.md — D&A data model ("the spreadsheet")
 
-How the app maps onto Supabase/Postgres once the backend is wired up.
-Today everything lives in `localStorage["dena-v1"]`; this is the target.
+How the app maps onto Supabase/Postgres. The app is wired up; `supabase/schema.sql`
+is the source of truth and this doc explains it.
 
 **Runnable SQL:** [`supabase/schema.sql`](supabase/schema.sql) — tables, triggers,
 RLS, realtime, and the media bucket. Paste it into the Supabase SQL Editor once.
@@ -71,73 +71,49 @@ Primary key: `(post_id, user_id)` — one like per person per post.
 | Direct messages (text/photo/video) | `messages` + Storage |
 | Unread / realtime delivery | Realtime on `messages` |
 
-## The 12-seat cap (must be server-side)
+## The 12-seat cap (server-side, shipped)
 
-A JS check is only a speed bump — anyone can bypass it. The database has to
-refuse the 13th row:
-
-```sql
-create table public.profiles (
-  id        uuid primary key references auth.users(id) on delete cascade,
-  name      text not null check (char_length(name) between 1 and 18),
-  seat      smallint not null unique check (seat between 1 and 12),
-  joined_at timestamptz not null default now()
-);
-
-create or replace function public.enforce_seat_cap()
-returns trigger language plpgsql as $$
-begin
-  -- serialize concurrent joins, then count
-  perform pg_advisory_xact_lock(4242);
-  if (select count(*) from public.profiles) >= 12 then
-    raise exception 'Roster is full (12/12)';
-  end if;
-  return new;
-end $$;
-
-create trigger seat_cap
-  before insert on public.profiles
-  for each row execute function public.enforce_seat_cap();
-```
+The real guard is the `profiles_before_insert` trigger in
+[`supabase/schema.sql`](supabase/schema.sql). It takes an advisory lock, rejects
+the 13th row with `Roster is full (12/12)`, assigns the lowest free seat, and makes
+the first-ever profile the **owner**. The client's `state.members.length >= CAP`
+check is only for nicer UX.
 
 ## Row Level Security
 
-The `anon` key ships in the page, so **every table needs RLS**. Rules:
+The publishable key ships in the page, so **every table has RLS**. The full,
+owner-aware policies are in `supabase/schema.sql`; the shape is:
 
 ```sql
--- profiles: everyone signed in can see the roster; you can only edit yourself
-alter table public.profiles enable row level security;
-create policy "read roster"  on public.profiles for select to authenticated using (true);
-create policy "insert self"  on public.profiles for insert to authenticated with check (id = auth.uid());
-create policy "update self"  on public.profiles for update to authenticated using (id = auth.uid());
-create policy "delete self"  on public.profiles for delete to authenticated using (id = auth.uid());
+-- profiles: roster readable by signed-in users; edit yourself, owner edits anyone
+create policy "read roster"        on public.profiles for select to authenticated using (true);
+create policy "insert self"        on public.profiles for insert to authenticated with check (id = auth.uid());
+create policy "update self or owner" on public.profiles for update to authenticated
+  using (id = auth.uid() or public.is_owner())
+  with check (id = auth.uid() or public.is_owner());
+create policy "delete self or owner" on public.profiles for delete to authenticated
+  using (id = auth.uid() or public.is_owner());
 
--- posts: public read, own write
-alter table public.posts enable row level security;
-create policy "read posts"   on public.posts for select using (true);
-create policy "insert own"   on public.posts for insert to authenticated with check (author_id = auth.uid());
-create policy "update own"   on public.posts for update to authenticated using (author_id = auth.uid());
-create policy "delete own"   on public.posts for delete to authenticated using (author_id = auth.uid());
+-- posts: read all; write your own; owner edits/deletes anything
+create policy "insert own post"     on public.posts for insert to authenticated with check (author_id = auth.uid());
+create policy "update own or owner" on public.posts for update to authenticated
+  using (author_id = auth.uid() or public.is_owner())
+  with check (author_id = auth.uid() or public.is_owner());
+create policy "delete own or owner" on public.posts for delete to authenticated
+  using (author_id = auth.uid() or public.is_owner());
 
--- likes: public read, like as yourself
-alter table public.likes enable row level security;
-create policy "read likes"   on public.likes for select using (true);
-create policy "like self"    on public.likes for insert to authenticated with check (user_id = auth.uid());
-create policy "unlike self"  on public.likes for delete to authenticated using (user_id = auth.uid());
-
--- messages: only the two people in a thread can read; send only as yourself
-alter table public.messages enable row level security;
+-- messages: private to the two people in the thread (owner included can't read others')
 create policy "read own dms" on public.messages for select to authenticated
   using (sender_id = auth.uid() or recipient_id = auth.uid());
-create policy "send as self" on public.messages for insert to authenticated
-  with check (sender_id = auth.uid());
-create policy "delete own sent" on public.messages for delete to authenticated
-  using (sender_id = auth.uid());
 ```
 
+`public.is_owner()` is `SECURITY DEFINER` so the policy can check the owner role
+without recursive RLS.
+
 ## Notes
-- `service_role` key never goes in the page. Only `anon`.
-- Photos: Storage bucket `posts`, public read, authenticated write limited to your folder.
-- DM media: same bucket (or `dms`), read restricted to thread participants.
-- Turn on **Realtime** for `messages` so DMs arrive live once Supabase is wired up.
+- The key in the page is Supabase's **publishable** key. Never ship `service_role`.
+- Media: one public bucket, `media` (`posts/…`, `avatars/…`, `dms/…`). Uploads use
+  unique filenames so inserts never need an UPDATE policy.
+- **Realtime** is on for `profiles`, `posts`, `likes`, `messages`; the client
+  reloads on any change.
 - The GitHub integration in Supabase (repo → migrations) is optional; run SQL in the dashboard first.
