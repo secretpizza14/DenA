@@ -3,6 +3,14 @@
 How the app maps onto Supabase/Postgres once the backend is wired up.
 Today everything lives in `localStorage["dena-v1"]`; this is the target.
 
+**Runnable SQL:** [`supabase/schema.sql`](supabase/schema.sql) — tables, triggers,
+RLS, realtime, and the media bucket. Paste it into the Supabase SQL Editor once.
+
+**Permission model:** the first person to join becomes **owner**. The owner can
+edit/delete anyone's profile and posts; members can create their own posts, like,
+and DM. DMs stay private to the two people in the thread — even the owner can't
+read them.
+
 ## Tables
 
 ### `profiles` — the roster (max 12)
@@ -11,6 +19,8 @@ Today everything lives in `localStorage["dena-v1"]`; this is the target.
 | `id` | `uuid` | primary key, = `auth.users.id` |
 | `name` | `text` | display name, 1–18 chars |
 | `seat` | `smallint` | `1..12`, `unique` — the 12 seats |
+| `role` | `text` | `'owner'` (first joiner) or `'member'` |
+| `avatar_url` | `text` | Storage URL, nullable |
 | `joined_at` | `timestamptz` | default `now()` |
 
 ### `posts` — the feed

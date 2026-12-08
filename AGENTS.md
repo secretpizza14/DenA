@@ -75,8 +75,9 @@ between **Feed / Messages / Roster / Me** and toggles **dark / light** mode.
   localStorage quota.
 - Missing arrays are repaired on load; keep that pattern so old saves never crash.
 
-The **target** Postgres schema (profiles / posts / likes, the 12-seat trigger,
-and RLS policies) lives in `SCHEMA.md`.
+The **target** Postgres schema (profiles / posts / likes / messages, the 12-seat
+trigger, RLS, and the owner role) lives in `SCHEMA.md`, with runnable SQL in
+`supabase/schema.sql`.
 
 ## Feature map
 
