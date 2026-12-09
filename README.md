@@ -20,7 +20,8 @@ dark/light toggle.
 - **Dark / light mode** — one tap, remembered
 - **Accent color** — open **Me → Customize** for the color wheel and presets (saved per browser)
 - **Name-only join** — type a name and you're in; no email, no password
-- **Owner** — the first person to join can delete any post and remove members
+- **Owner** — the first person to join can delete any post, remove members, and make someone a **home editor**
+- **Home editors** — people the owner picks can add, pin, and delete notes on the main page
 - **Shared + live** — data lives in Supabase and updates in real time
 
 ## Planned

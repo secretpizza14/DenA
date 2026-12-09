@@ -24,6 +24,7 @@ Legend: ✅ shipped · 🟡 in progress · ⬜ planned · 💤 parked
 | Direct messages | ✅ | text, photo, small video, real delivery |
 | Name-only sign-in (anonymous) | ✅ | no email/password; enable in Supabase |
 | Owner role | ✅ | first to join is owner; can delete any post / remove members |
+| Home editors | ✅ | owner grants in Roster; they can add / pin / delete main-page notes |
 | Shared data across devices | ✅ | Supabase Postgres |
 | Live updates | ✅ | Supabase Realtime on all tables |
 | Comments on posts | ✅ | 280 chars; author or owner can delete; live |

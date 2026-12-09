@@ -280,13 +280,13 @@ main{max-width:1180px;margin:0 auto;padding:20px 16px 0}
 .panel p.hint{color:var(--muted);font-size:13px;line-height:1.45;margin-bottom:14px}
 .slots{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
 .slot{
-  display:flex;align-items:center;gap:9px;
+  display:flex;align-items:center;gap:9px;flex-wrap:wrap;
   border:1px solid var(--line);border-radius:10px;padding:9px 10px;
   background:var(--card-2);min-height:52px;
 }
 .slot.empty{border-style:dashed;background:transparent;justify-content:center;color:var(--muted);font-size:22px}
 .slot .avatar{width:28px;height:28px;font-size:13px}
-.slot .nm{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slot .nm{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:64px}
 .addrow{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
 .addrow input{
   flex:1;min-width:160px;background:var(--input);border:1px solid var(--line);
@@ -353,6 +353,14 @@ main{max-width:1180px;margin:0 auto;padding:20px 16px 0}
 .delbtn{background:transparent;border:0;color:var(--muted);cursor:pointer;font-size:13px;padding:4px 7px;border-radius:999px}
 .delbtn:hover{background:var(--card-2);color:var(--danger)}
 .ownertag{font-size:10px;font-weight:700;color:var(--accent-ink);background:var(--accent);padding:1px 6px;border-radius:999px;margin-left:4px;vertical-align:middle}
+.editortag{font-size:10px;font-weight:700;color:var(--accent);border:1px solid var(--accent);padding:0 5px;border-radius:999px;margin-left:4px;vertical-align:middle}
+.rolebtn{
+  font-family:var(--body);font-size:11px;font-weight:700;flex:none;
+  background:transparent;border:1px solid var(--accent);color:var(--accent);
+  border-radius:999px;padding:3px 9px;cursor:pointer;
+}
+.rolebtn:hover{background:var(--hover)}
+.rolebtn.on{background:var(--accent);color:var(--accent-ink)}
 
 /* ---------- gate ---------- */
 .overlay{
@@ -395,6 +403,8 @@ main{max-width:1180px;margin:0 auto;padding:20px 16px 0}
 @media (max-width:600px){
   .feed{columns:1}
   .slots{grid-template-columns:repeat(2,1fr)}
+  .slot{align-items:flex-start}
+  .slot .nm{white-space:normal;overflow:visible;text-overflow:clip;padding-top:5px}
   .tabs{order:3;width:100%;margin:0}
   .brand{font-size:26px}
 }
@@ -423,11 +433,11 @@ main{max-width:1180px;margin:0 auto;padding:20px 16px 0}
   <section class="view" id="view-home">
     <div class="homehero">
       <h1>Main page</h1>
-      <p>Club news, plans, and pinned notes. The owner keeps this page up to date.</p>
+      <p>Club news, plans, and pinned notes. The owner and home editors keep this page up to date.</p>
     </div>
     <form class="panel homeform" id="homeForm" hidden>
       <h2>Add to the main page</h2>
-      <p class="hint">Only you (the owner) can add, pin, and delete here.</p>
+      <p class="hint">Only the owner and home editors can add, pin, and delete here.</p>
       <input id="homeTitle" maxlength="60" placeholder="Title (optional)" aria-label="Title">
       <textarea id="homeText" maxlength="1000" placeholder="What's happening, plans, rules, anything…" aria-label="Main page text" required></textarea>
       <div class="homeformrow">
@@ -558,6 +568,7 @@ let pendingImg = null;
 const memberById = id => state.members.find(m => m.id === id) || null;
 const me = () => memberById(state.me);
 const isOwner = () => { const m = me(); return !!(m && m.role === 'owner'); };
+const canEditHome = () => { const m = me(); return !!(m && (m.role === 'owner' || m.role === 'editor')); };
 
 function avatarHTML(name, avatar, cls = ''){
   const c = hue(name || '?');
@@ -798,7 +809,7 @@ async function deleteComment(id){
 
 /* ---------- main page (owner-curated) ---------- */
 async function addHomeItem(title, body, pinned){
-  if (!isOwner()) return toast('Only the owner can add to the main page');
+  if (!canEditHome()) return toast('Only the owner or a home editor can add here');
   title = (title || '').trim().slice(0, 60) || null;
   body = (body || '').trim().slice(0, 1000);
   if (!body) return toast('Write something first');
@@ -811,7 +822,7 @@ async function addHomeItem(title, body, pinned){
 }
 
 async function deleteHomeItem(id){
-  if (!isOwner()) return toast('Only the owner can delete here');
+  if (!canEditHome()) return toast('Only the owner or a home editor can delete here');
   if (!confirm('Delete this from the main page?')) return;
   const { error } = await sb.from('home_items').delete().eq('id', id);
   if (error) return toast(error.message);
@@ -820,7 +831,7 @@ async function deleteHomeItem(id){
 }
 
 async function toggleHomePin(id){
-  if (!isOwner()) return toast('Only the owner can pin here');
+  if (!canEditHome()) return toast('Only the owner or a home editor can pin here');
   const item = state.home.find(x => x.id === id);
   if (!item) return;
   const { error } = await sb.from('home_items').update({ pinned: !item.pinned }).eq('id', id);
@@ -836,6 +847,15 @@ async function removeMember(id){
   if (error) return toast(error.message);
   await loadAll();
   toast('Member removed');
+}
+
+async function setEditor(id, on){
+  if (!isOwner()) return toast('Only the owner can change roles');
+  if (id === state.me) return;
+  const { error } = await sb.from('profiles').update({ role: on ? 'editor' : 'member' }).eq('id', id);
+  if (error) return toast(error.message);
+  await loadAll();
+  toast(on ? 'Home editor added' : 'Home editor removed');
 }
 
 async function renameMe(name){
@@ -929,12 +949,12 @@ function cardHTML(p){
 }
 
 function homeCardHTML(h){
-  const owner = isOwner();
+  const canEdit = canEditHome();
   const head = h.pinned ? '<span class="pinflag">📌 Pinned</span>' : '';
   const title = h.title ? `<h3>${esc(h.title)}</h3>` : '';
-  const pin = owner
+  const pin = canEdit
     ? `<button class="hact" type="button" data-action="pin-home" data-id="${h.id}">${h.pinned ? 'Unpin' : '📌 Pin'}</button>` : '';
-  const del = owner
+  const del = canEdit
     ? `<button class="delbtn" data-action="delete-home" data-id="${h.id}" title="Delete" aria-label="Delete">✕</button>` : '';
   return `<article class="homecard${h.pinned ? ' pinned' : ''}">
     ${head}
@@ -949,16 +969,16 @@ function homeCardHTML(h){
 }
 
 function renderHome(){
-  const owner = isOwner();
+  const canEdit = canEditHome();
   const form = $('#homeForm');
-  if (form) form.hidden = !owner;
+  if (form) form.hidden = !canEdit;
   const items = state.home || [];
   $('#homeList').innerHTML = items.map(homeCardHTML).join('');
   const empty = $('#homeEmpty');
   empty.hidden = items.length > 0;
-  empty.textContent = owner
+  empty.textContent = canEdit
     ? 'Nothing here yet — add your first note above.'
-    : 'Nothing here yet. The owner will post club news here.';
+    : 'Nothing here yet. The owner or a home editor will post club news here.';
 }
 
 function renderFeed(){
@@ -972,9 +992,13 @@ function renderRoster(){
     const m = state.members[i];
     if (m){
       const owner = m.role === 'owner' ? '<span class="ownertag">owner</span>' : '';
-      const remove = (isOwner() && m.id !== state.me)
+      const editor = m.role === 'editor' ? '<span class="editortag">editor</span>' : '';
+      const isMe = m.id === state.me;
+      const roleBtn = (isOwner() && !isMe && m.role !== 'owner')
+        ? `<button class="rolebtn${m.role === 'editor' ? ' on' : ''}" type="button" data-action="toggle-editor" data-id="${m.id}" title="${m.role === 'editor' ? 'Remove home editor' : 'Make home editor'}" aria-pressed="${m.role === 'editor'}">Editor</button>` : '';
+      const remove = (isOwner() && !isMe)
         ? `<button class="delbtn" data-action="remove-member" data-id="${m.id}" title="Remove member" aria-label="Remove member">✕</button>` : '';
-      cells.push(`<div class="slot">${avatarHTML(m.name, m.avatar)}<span class="nm">${esc(m.name)}${m.id === state.me ? ' (you)' : ''}${owner}</span>${remove}</div>`);
+      cells.push(`<div class="slot">${avatarHTML(m.name, m.avatar)}<span class="nm">${esc(m.name)}${isMe ? ' (you)' : ''}${owner}${editor}</span>${roleBtn}${remove}</div>`);
     } else {
       cells.push(`<div class="slot empty" aria-label="Empty seat">+</div>`);
     }
@@ -996,7 +1020,7 @@ function renderMe(){
         <p class="photohint">On a laptop: drag a photo or screenshot onto your Desktop, then choose it here. On a phone you can pick from Photos or Files.</p>
       </div>
     </div>
-    <h2 style="font-size:22px;margin-bottom:2px">${esc(m.name)}${m.role === 'owner' ? ' <span class="ownertag">owner</span>' : ''}</h2>
+    <h2 style="font-size:22px;margin-bottom:2px">${esc(m.name)}${m.role === 'owner' ? ' <span class="ownertag">owner</span>' : (m.role === 'editor' ? ' <span class="editortag">editor</span>' : '')}</h2>
     <div class="sub" style="color:var(--muted);font-size:13px;margin-bottom:16px">Joined ${new Date(m.at).toLocaleDateString()}</div>
     <div class="stats">
       <div class="stat"><b>${mine.length}</b><span>posts</span></div>
@@ -1306,6 +1330,12 @@ document.addEventListener('click', e => {
   if (delHome) { deleteHomeItem(delHome.dataset.id); return; }
   const rm = e.target.closest('[data-action="remove-member"]');
   if (rm) { removeMember(rm.dataset.id); return; }
+  const ed = e.target.closest('[data-action="toggle-editor"]');
+  if (ed) {
+    const m = memberById(ed.dataset.id);
+    setEditor(ed.dataset.id, !(m && m.role === 'editor'));
+    return;
+  }
   if (e.target.closest('#signOutBtn')) { leaveRoster(); return; }
   if (e.target.closest('#avatarBtn')) { $('#avatarInput').click(); return; }
   const contact = e.target.closest('[data-dm]');

@@ -68,7 +68,7 @@ state = {
   ready,                    // profiles + posts + likes + messages loaded
   theme: 'dark' | 'light',
   accent: '#rrggbb' | null,   // custom accent color (null = theme default)
-  members: [{ id, name, avatar, role, seat, at }],   // ≤12
+  members: [{ id, name, avatar, role, seat, at }],   // ≤12; role = owner/editor/member
   posts: [{ id, text, img, authorId, authorName, at, likes: [userId] }],
   comments: { [postId]: [{ id, postId, body, authorId, authorName, at }] },
   home: [{ id, title, body, pinned, authorId, authorName, at }],   // sorted pinned-first
@@ -86,7 +86,10 @@ state = {
   public URL — no more localStorage quota problem.
 - Videos are still capped ~1.2 MB client-side before upload (keep DMs light).
 - The first person to ever join becomes **owner** (DB trigger); owner can
-  edit/delete any post/profile and curate the **Home** page.
+  edit/delete any post/profile and curate the **Home** page. The owner can also
+  mark members as **home editors** (`profiles.role = 'editor'`), who can add,
+  pin, and delete Home notes but nothing else. Role/seat changes are owner-only
+  (enforced by the `profiles_guard_role` trigger).
 
 ## Feature map
 
@@ -99,10 +102,10 @@ All in the main `<script>` of `index.html`:
   reloads. If `comments` or `home_items` is missing it warns once and keeps the
   rest working.
 - **Actions** — `addPost(text, img)`, `toggleLike(id)`, `deletePost(id)`,
-  `addComment(postId, text)`, `deleteComment(id)`, `removeMember(id)`,
+  `addComment(postId, text)`, `deleteComment(id)`,
   `addHomeItem(title, body, pinned)`, `toggleHomePin(id)`, `deleteHomeItem(id)`,
-  `renameMe(name)`, `setAvatar(dataUrl)`, `sendDM(kind, payload)`,
-  `uploadDataUrl(dataUrl, path)`
+  `setEditor(id, on)` (owner only), `removeMember(id)`, `renameMe(name)`,
+  `setAvatar(dataUrl)`, `sendDM(kind, payload)`, `uploadDataUrl(dataUrl, path)`
 - **Render** — `renderHome()`, `renderFeed()`, `renderRoster()`, `renderMe()`,
   `renderWho()`, `renderDMs()`, `renderGate()` → `renderAll()`;
   `showView('home'|'feed'|'dms'|'roster'|'me')`;
@@ -120,8 +123,11 @@ All in the main `<script>` of `index.html`:
   `localStorage['dena-accent']`
 - Messages — the open conversation is the in-memory `dmPeer`; attaches use
   `#dmPhotoInput` / `#dmVideoInput`
-- Owner controls render a `✕` on any post (`data-action="delete-post"`) and on
-  other members in the roster (`data-action="remove-member"`)
+- Owner controls render a `✕` on any post (`data-action="delete-post"`), a
+  remove `✕` in the roster (`data-action="remove-member"`), and an **Editor**
+  toggle per member (`data-action="toggle-editor"`)
+- Main-page controls check `canEditHome()` (owner or editor), while owner-only
+  actions check `isOwner()`
 - Photo chooser — `#photoBtn` opens `#photoMenu`: phones get Photo library /
   Take a photo / Choose file; laptops get the Files dialog only (a browser cannot
   reach the macOS Photos app, and the note tells the user to drag a photo onto the
@@ -198,6 +204,10 @@ curl -s https://secretpizza14.github.io/DenA/ | grep -c "your marker"
 
 ## Known gaps
 
+- **Home editors need a migration.** Existing projects must run
+  [`supabase/editors.sql`](supabase/editors.sql) once; it widens the role check,
+  adds `can_edit_home()`, and installs the owner-only role/seat guard. Without it,
+  granting "Editor" in the Roster errors.
 - **Main page needs a migration.** Existing projects must run
   [`supabase/home.sql`](supabase/home.sql) once; until then Home shows a one-time
   "Main page needs setup" toast and the owner's Add button will error.

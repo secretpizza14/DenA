@@ -7,9 +7,10 @@ is the source of truth and this doc explains it.
 RLS, realtime, and the media bucket. Paste it into the Supabase SQL Editor once.
 
 **Permission model:** the first person to join becomes **owner**. The owner can
-edit/delete anyone's profile and posts; members can create their own posts, like,
-and DM. DMs stay private to the two people in the thread — even the owner can't
-read them.
+edit/delete anyone's profile and posts, curate the main page, and grant **home
+editor** status. Editors can add, pin, and delete main-page notes; members can
+create their own posts, like, comment, and DM. DMs stay private to the two people
+in the thread — even the owner can't read them.
 
 ## Tables
 
@@ -19,7 +20,7 @@ read them.
 | `id` | `uuid` | primary key, = `auth.users.id` |
 | `name` | `text` | display name, 1–18 chars |
 | `seat` | `smallint` | `1..12`, `unique` — the 12 seats |
-| `role` | `text` | `'owner'` (first joiner) or `'member'` |
+| `role` | `text` | `'owner'` (first joiner), `'editor'` (main page editor), or `'member'` |
 | `avatar_url` | `text` | Storage URL, nullable |
 | `joined_at` | `timestamptz` | default `now()` |
 
@@ -61,11 +62,11 @@ Primary key: `(post_id, user_id)` — one like per person per post.
 | `body` | `text` | 1–280 chars |
 | `created_at` | `timestamptz` | default `now()` |
 
-### `home_items` — owner-curated main page
+### `home_items` — owner/editor-curated main page
 | Column | Type | Notes |
 |---|---|---|
 | `id` | `uuid` | primary key |
-| `author_id` | `uuid` | → `profiles.id` (the owner) |
+| `author_id` | `uuid` | → `profiles.id` (owner or editor) |
 | `title` | `text` | optional, ≤60 chars |
 | `body` | `text` | 1–1000 chars |
 | `pinned` | `boolean` | default `false`; pinned items sort to the top |
@@ -90,6 +91,7 @@ Primary key: `(post_id, user_id)` — one like per person per post.
 | Direct messages (text/photo/video) | `messages` + Storage |
 | Comments on posts | `comments` |
 | Main page notes / pins | `home_items` |
+| Home editors | `profiles.role = 'editor'` |
 | Unread / realtime delivery | Realtime on all tables |
 
 ## The 12-seat cap (server-side, shipped)
@@ -134,14 +136,14 @@ create policy "insert own comment" on public.comments for insert to authenticate
 create policy "delete own comment or owner" on public.comments for delete to authenticated
   using (author_id = auth.uid() or public.is_owner());
 
--- main page: everyone reads; only the owner adds, pins, deletes
+-- main page: everyone reads; owner and home editors add, pin, delete
 create policy "read home items" on public.home_items for select to authenticated using (true);
 create policy "owner insert home item" on public.home_items for insert to authenticated
-  with check (author_id = auth.uid() and public.is_owner());
+  with check (author_id = auth.uid() and public.can_edit_home());
 create policy "owner update home item" on public.home_items for update to authenticated
-  using (public.is_owner()) with check (public.is_owner());
+  using (public.can_edit_home()) with check (public.can_edit_home());
 create policy "owner delete home item" on public.home_items for delete to authenticated
-  using (public.is_owner());
+  using (public.can_edit_home());
 ```
 
 `public.is_owner()` is `SECURITY DEFINER` so the policy can check the owner role
@@ -156,4 +158,6 @@ without recursive RLS.
 - If comments don't appear, run [`supabase/comments.sql`](supabase/comments.sql)
   (the main `schema.sql` also includes it for fresh installs).
 - If the main page says it needs setup, run [`supabase/home.sql`](supabase/home.sql).
+- Home editors need [`supabase/editors.sql`](supabase/editors.sql) (role
+  constraint, `can_edit_home()`, and an owner-only role guard).
 - The GitHub integration in Supabase (repo → migrations) is optional; run SQL in the dashboard first.

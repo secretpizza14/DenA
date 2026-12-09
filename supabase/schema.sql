@@ -9,7 +9,7 @@ create table if not exists public.profiles (
   id         uuid primary key references auth.users(id) on delete cascade,
   name       text not null check (char_length(name) between 1 and 18),
   seat       smallint unique check (seat between 1 and 12),
-  role       text not null default 'member' check (role in ('owner','member')),
+  role       text not null default 'member' check (role in ('owner','editor','member')),
   avatar_url text,
   joined_at  timestamptz not null default now()
 );
@@ -36,6 +36,9 @@ begin
 
   if not exists (select 1 from public.profiles where role = 'owner') then
     new.role := 'owner';
+  else
+    -- never let a joiner pick their own role
+    new.role := 'member';
   end if;
 
   return new;
@@ -54,6 +57,35 @@ returns boolean language sql stable security definer set search_path = public as
     where id = auth.uid() and role = 'owner'
   );
 $$;
+
+-- editors can curate the main page (owner included)
+create or replace function public.can_edit_home()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid() and role in ('owner', 'editor')
+  );
+$$;
+
+-- role/seat changes are owner-only (closes self-promotion via the API)
+create or replace function public.profiles_guard_role()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null and not public.is_owner() then
+    if new.role is distinct from old.role then
+      raise exception 'Only the owner can change roles';
+    end if;
+    if new.seat is distinct from old.seat then
+      raise exception 'Only the owner can move seats';
+    end if;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists profiles_guard_role on public.profiles;
+create trigger profiles_guard_role
+  before update on public.profiles
+  for each row execute function public.profiles_guard_role();
 
 -- ---------- posts ------------------------------------------
 create table if not exists public.posts (
@@ -239,12 +271,12 @@ create policy "read home items" on public.home_items
   for select to authenticated using (true);
 create policy "owner insert home item" on public.home_items
   for insert to authenticated
-  with check (author_id = auth.uid() and public.is_owner());
+  with check (author_id = auth.uid() and public.can_edit_home());
 create policy "owner update home item" on public.home_items
   for update to authenticated
-  using (public.is_owner()) with check (public.is_owner());
+  using (public.can_edit_home()) with check (public.can_edit_home());
 create policy "owner delete home item" on public.home_items
-  for delete to authenticated using (public.is_owner());
+  for delete to authenticated using (public.can_edit_home());
 
 grant select, insert, update, delete on public.home_items to authenticated;
 
