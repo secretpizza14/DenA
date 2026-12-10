@@ -1,7 +1,8 @@
 -- ============================================================
 -- D&A — Supabase schema
 -- Run once in the Supabase SQL Editor (Dashboard → SQL Editor → New query).
--- Safe to re-run: tables use IF NOT EXISTS, triggers/policies are dropped first.
+-- Safe to re-run: tables use IF NOT EXISTS, triggers/policies are dropped first,
+-- and realtime additions ignore "already a member".
 -- ============================================================
 
 -- ---------- profiles (the 12-seat roster) -------------------
@@ -13,6 +14,11 @@ create table if not exists public.profiles (
   avatar_url text,
   joined_at  timestamptz not null default now()
 );
+
+-- Existing projects: widen the role check so 'editor' is allowed.
+alter table public.profiles drop constraint if exists profiles_role_check;
+alter table public.profiles add constraint profiles_role_check
+  check (role in ('owner', 'editor', 'member'));
 
 -- One BEFORE INSERT trigger does all the seating logic:
 --   * hard 12-seat cap (advisory lock = safe under concurrent joins)
@@ -196,10 +202,10 @@ grant select, insert, update, delete
 -- Realtime (live updates without refresh)
 -- ============================================================
 -- If a table is already in the publication this errors harmlessly; ignore it.
-alter publication supabase_realtime add table public.profiles;
-alter publication supabase_realtime add table public.posts;
-alter publication supabase_realtime add table public.likes;
-alter publication supabase_realtime add table public.messages;
+do $$ begin alter publication supabase_realtime add table public.profiles; exception when duplicate_object then null; end $$;
+do $$ begin alter publication supabase_realtime add table public.posts;    exception when duplicate_object then null; end $$;
+do $$ begin alter publication supabase_realtime add table public.likes;    exception when duplicate_object then null; end $$;
+do $$ begin alter publication supabase_realtime add table public.messages; exception when duplicate_object then null; end $$;
 
 -- ============================================================
 -- Storage bucket for post/DM photos and videos

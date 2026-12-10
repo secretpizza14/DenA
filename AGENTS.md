@@ -205,9 +205,10 @@ curl -s https://secretpizza14.github.io/DenA/ | grep -c "your marker"
 ## Known gaps
 
 - **Home editors need a migration.** Existing projects must run
-  [`supabase/editors.sql`](supabase/editors.sql) once; it widens the role check,
-  adds `can_edit_home()`, and installs the owner-only role/seat guard. Without it,
-  granting "Editor" in the Roster errors.
+  [`supabase/editors.sql`](supabase/editors.sql) once — or simply re-run the now
+  idempotent [`supabase/schema.sql`](supabase/schema.sql) — which widens the role
+  check, adds `can_edit_home()`, and installs the owner-only role/seat guard.
+  Without it, granting "Editor" in the Roster errors.
 - **Main page needs a migration.** Existing projects must run
   [`supabase/home.sql`](supabase/home.sql) once; until then Home shows a one-time
   "Main page needs setup" toast and the owner's Add button will error.

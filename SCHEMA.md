@@ -159,5 +159,6 @@ without recursive RLS.
   (the main `schema.sql` also includes it for fresh installs).
 - If the main page says it needs setup, run [`supabase/home.sql`](supabase/home.sql).
 - Home editors need [`supabase/editors.sql`](supabase/editors.sql) (role
-  constraint, `can_edit_home()`, and an owner-only role guard).
+  constraint, `can_edit_home()`, and an owner-only role guard). You can also
+  re-run `schema.sql` — it is idempotent and includes all three migrations.
 - The GitHub integration in Supabase (repo → migrations) is optional; run SQL in the dashboard first.
