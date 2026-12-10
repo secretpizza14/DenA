@@ -28,6 +28,11 @@ Legend: ✅ shipped · 🟡 in progress · ⬜ planned · 💤 parked
 | Shared data across devices | ✅ | Supabase Postgres |
 | Live updates | ✅ | Supabase Realtime on all tables |
 | Comments on posts | ✅ | 280 chars; author or owner can delete; live |
+| Relative timestamps | ✅ | feed cards + comments show "now / 5m / 2h / 3d" |
+| Character counter | ✅ | composer shows n/280, turns red near the limit |
+| Unique names | ✅ | case-insensitive; prevents two "Alex" entries |
+| Owner-leave guard | ✅ | the last owner can't leave or delete their profile |
+| Coalesced realtime | ✅ | bursts of changes trigger one reload (300ms) |
 
 ## Planned
 | Feature | Status | Notes |

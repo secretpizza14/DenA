@@ -173,6 +173,8 @@ main{max-width:1180px;margin:0 auto;padding:20px 16px 0}
 .composer textarea::placeholder{color:var(--muted)}
 .composer-row{display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap}
 .imgnote{color:var(--muted);font-size:13px;flex:1;min-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.charcount{font-size:12px;color:var(--muted);flex:none;font-variant-numeric:tabular-nums}
+.charcount.near{color:var(--danger);font-weight:700}
 .btn{
   font-family:var(--body);font-size:14px;font-weight:700;letter-spacing:.3px;
   border:0;border-radius:999px;background:var(--accent);color:var(--accent-ink);
@@ -230,6 +232,7 @@ main{max-width:1180px;margin:0 auto;padding:20px 16px 0}
 }
 .avatar img{width:100%;height:100%;object-fit:cover;display:block}
 .author{font-size:13px;color:var(--muted);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.postwhen{font-size:12px;color:var(--muted);flex:none;font-variant-numeric:tabular-nums}
 .like{
   display:inline-flex;align-items:center;gap:5px;
   background:transparent;border:0;color:var(--muted);cursor:pointer;
@@ -244,6 +247,7 @@ main{max-width:1180px;margin:0 auto;padding:20px 16px 0}
 .comment .avatar{width:20px;height:20px;font-size:10px}
 .cbody{font-size:13px;line-height:1.4;color:var(--ink);overflow-wrap:anywhere;flex:1}
 .cbody b{font-weight:700}
+.cwhen{font-size:11px;color:var(--muted);margin-left:2px}
 .cdel{
   background:transparent;border:0;color:var(--muted);cursor:pointer;
   font-size:11px;padding:0 4px;border-radius:6px;vertical-align:middle;
@@ -466,6 +470,7 @@ main{max-width:1180px;margin:0 auto;padding:20px 16px 0}
         <input type="file" id="fileInput" accept="image/*" hidden>
         <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden>
         <span class="imgnote" id="imgName">No photo</span>
+        <span class="charcount" id="charCount" aria-live="polite">0/280</span>
         <button class="btn" type="submit" id="postBtn">Post</button>
       </div>
       <div id="preview"></div>
@@ -547,6 +552,18 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// unique name index is case-insensitive (see supabase/hardening.sql)
+const isNameTaken = error => /duplicate key|unique|profiles_name_lower/i.test((error && error.message) || '');
+
+function relTime(ts){
+  const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
+  if (s < 45) return 'now';
+  if (s < 3600) return Math.round(s / 60) + 'm';
+  if (s < 86400) return Math.round(s / 3600) + 'h';
+  if (s < 604800) return Math.round(s / 86400) + 'd';
+  return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
 const hue = (seed, off = 0) => {
   let h = 0;
   for (const ch of String(seed)) h = (h * 31 + ch.charCodeAt(0)) % 360;
@@ -595,6 +612,9 @@ async function boot(){
 }
 
 async function handleSession(session){
+  // onAuthStateChange emits INITIAL_SESSION and boot() also calls getSession();
+  // skip the duplicate so we don't load everything twice on boot.
+  if (session && state.authUser && state.authUser.id === session.user.id) return;
   state.authUser = session ? session.user : null;
   if (!session){
     state.me = null; state.ready = false; state.needsName = false;
@@ -620,6 +640,9 @@ async function joinWithName(name){
   name = (name || '').trim().slice(0, 18);
   if (!name) return toast('Pick a name first');
   if (!sb) return toast('No connection');
+  if (state.members.some(m => m.name.toLowerCase() === name.toLowerCase())) {
+    return toast('That name is taken — pick another');
+  }
 
   const btn = $('#nameBtn');
   if (btn) btn.disabled = true;
@@ -648,6 +671,7 @@ async function joinWithName(name){
   if (btn) btn.disabled = false;
   if (error){
     if (/full/i.test(error.message)) return toast('Roster is full — 12/12');
+    if (isNameTaken(error)) return toast('That name is taken — pick another');
     return toast(error.message);
   }
   state.me = data.id;
@@ -659,6 +683,7 @@ async function joinWithName(name){
 // Leaving frees the seat (deletes the profile, which cascades their posts) and
 // drops the anonymous session so this browser starts clean.
 async function leaveRoster(){
+  if (isOwner()) return toast("The owner can't leave — transfer ownership first");
   if (!confirm('Leave the roster? Your seat frees up and your posts are removed.')) return;
   if (state.me) await sb.from('profiles').delete().eq('id', state.me);
   await signOut();
@@ -739,7 +764,12 @@ async function loadAll(){
 
 function subscribeRealtime(){
   if (!sb) return;
-  const refresh = () => { if (state.ready) loadAll(); };
+  // Coalesce bursts (a like + comment + post) into one reload.
+  let refreshTimer = null;
+  const refresh = () => {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => { if (state.ready) loadAll(); }, 300);
+  };
   sb.channel('dena-live')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, refresh)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'posts' }, refresh)
@@ -842,7 +872,8 @@ async function toggleHomePin(id){
 
 async function removeMember(id){
   if (!isOwner() || id === state.me) return;
-  if (!confirm('Remove this member from the roster?')) return;
+  const m = memberById(id);
+  if (!confirm(`Remove ${m ? m.name : 'this member'} from the roster? Their posts and comments will be deleted too.`)) return;
   const { error } = await sb.from('profiles').delete().eq('id', id);
   if (error) return toast(error.message);
   await loadAll();
@@ -862,7 +893,10 @@ async function renameMe(name){
   name = (name || '').trim().slice(0, 18);
   if (!name) return toast("Name can't be empty");
   const { error } = await sb.from('profiles').update({ name }).eq('id', state.me);
-  if (error) return toast(error.message);
+  if (error) {
+    if (isNameTaken(error)) return toast('That name is taken — pick another');
+    return toast(error.message);
+  }
   await loadAll();
   toast('Renamed');
 }
@@ -898,7 +932,7 @@ async function uploadDataUrl(dataUrl, path){
   const ext = (blob.type.split('/')[1] || 'bin').replace('jpeg', 'jpg').replace('quicktime', 'mov');
   const full = path.replace(/\.\w+$/, '.' + ext);
   const { error } = await sb.storage.from('media').upload(full, blob, {
-    upsert: true, contentType: blob.type, cacheControl: '3600'
+    contentType: blob.type, cacheControl: '3600'
   });
   if (error) throw error;
   return sb.storage.from('media').getPublicUrl(full).data.publicUrl;
@@ -921,7 +955,7 @@ function cardHTML(p){
     const canDelC = c.authorId === state.me || isOwner();
     return `<div class="comment">
       ${avatarHTML(c.authorName, cAvatar)}
-      <div class="cbody"><b>${esc(c.authorName)}</b> ${esc(c.body).replace(/\n/g, '<br>')}
+      <div class="cbody"><b>${esc(c.authorName)}</b> <span class="cwhen">${relTime(c.at)}</span> ${esc(c.body).replace(/\n/g, '<br>')}
         ${canDelC ? `<button class="cdel" data-action="delete-comment" data-id="${c.id}" title="Delete comment" aria-label="Delete comment">✕</button>` : ''}
       </div>
     </div>`;
@@ -934,6 +968,7 @@ function cardHTML(p){
       <div class="meta">
         ${avatarHTML(p.authorName, (memberById(p.authorId) || {}).avatar)}
         <span class="author">${esc(p.authorName)}</span>
+        <span class="postwhen" title="${new Date(p.at).toLocaleString()}">${relTime(p.at)}</span>
         <button class="like ${liked ? 'on' : ''}" data-action="like" data-id="${p.id}" aria-pressed="${liked}">♥ <span>${p.likes.length}</span></button>
         ${canDel ? `<button class="delbtn" data-action="delete-post" data-id="${p.id}" title="Delete post" aria-label="Delete post">✕</button>` : ''}
       </div>
@@ -1030,7 +1065,7 @@ function renderMe(){
     <form class="addrow" id="renameForm">
       <input id="renameInput" maxlength="18" value="${esc(m.name)}" aria-label="Your name">
       <button class="btn ghost" type="submit">Rename</button>
-      <button class="btn ghost" type="button" id="signOutBtn">Leave</button>
+      <button class="btn ghost" type="button" id="signOutBtn" title="${m.role === 'owner' ? "Owners can't leave" : 'Leave the roster'}">Leave</button>
     </form>` : `<p class="empty">${state.authUser ? 'Pick a name to join the roster.' : 'Sign in to join.'}</p>`;
 }
 
@@ -1251,6 +1286,15 @@ $('#nameForm').addEventListener('submit', e => {
   joinWithName($('#nameInput').value);
 });
 
+function updateCharCount(){
+  const t = $('#postText'), c = $('#charCount');
+  if (!t || !c) return;
+  const n = t.value.length;
+  c.textContent = n + '/280';
+  c.classList.toggle('near', n >= 250);
+}
+$('#postText').addEventListener('input', updateCharCount);
+
 $('#composer').addEventListener('submit', e => {
   e.preventDefault();
   const text = $('#postText').value;
@@ -1259,6 +1303,7 @@ $('#composer').addEventListener('submit', e => {
   pendingImg = null;
   $('#imgName').textContent = 'No photo';
   $('#preview').innerHTML = '';
+  updateCharCount();
   addPost(text, img);
 });
 

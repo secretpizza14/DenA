@@ -18,7 +18,7 @@ in the thread — even the owner can't read them.
 | Column | Type | Notes |
 |---|---|---|
 | `id` | `uuid` | primary key, = `auth.users.id` |
-| `name` | `text` | display name, 1–18 chars |
+| `name` | `text` | display name, 1–18 chars, unique (case-insensitive) |
 | `seat` | `smallint` | `1..12`, `unique` — the 12 seats |
 | `role` | `text` | `'owner'` (first joiner), `'editor'` (main page editor), or `'member'` |
 | `avatar_url` | `text` | Storage URL, nullable |
@@ -92,6 +92,7 @@ Primary key: `(post_id, user_id)` — one like per person per post.
 | Comments on posts | `comments` |
 | Main page notes / pins | `home_items` |
 | Home editors | `profiles.role = 'editor'` |
+| Unique names | `profiles_name_lower_idx` |
 | Unread / realtime delivery | Realtime on all tables |
 
 ## The 12-seat cap (server-side, shipped)
@@ -101,6 +102,10 @@ The real guard is the `profiles_before_insert` trigger in
 the 13th row with `Roster is full (12/12)`, assigns the lowest free seat, and makes
 the first-ever profile the **owner**. The client's `state.members.length >= CAP`
 check is only for nicer UX.
+
+The `profiles_guard_role` trigger also blocks members from changing their own
+role or seat through the API, and `profiles_guard_owner_delete` stops the last
+owner from deleting their profile (transfers and admin SQL are still allowed).
 
 ## Row Level Security
 
@@ -161,4 +166,6 @@ without recursive RLS.
 - Home editors need [`supabase/editors.sql`](supabase/editors.sql) (role
   constraint, `can_edit_home()`, and an owner-only role guard). You can also
   re-run `schema.sql` — it is idempotent and includes all three migrations.
+- Unique names and the last-owner delete guard need
+  [`supabase/hardening.sql`](supabase/hardening.sql).
 - The GitHub integration in Supabase (repo → migrations) is optional; run SQL in the dashboard first.

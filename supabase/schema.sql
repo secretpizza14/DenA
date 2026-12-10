@@ -20,6 +20,10 @@ alter table public.profiles drop constraint if exists profiles_role_check;
 alter table public.profiles add constraint profiles_role_check
   check (role in ('owner', 'editor', 'member'));
 
+-- Names must be unique (case-insensitive) so the feed/DMs aren't ambiguous.
+create unique index if not exists profiles_name_lower_idx
+  on public.profiles (lower(name));
+
 -- One BEFORE INSERT trigger does all the seating logic:
 --   * hard 12-seat cap (advisory lock = safe under concurrent joins)
 --   * assign the lowest free seat
@@ -92,6 +96,27 @@ drop trigger if exists profiles_guard_role on public.profiles;
 create trigger profiles_guard_role
   before update on public.profiles
   for each row execute function public.profiles_guard_role();
+
+-- the last owner cannot delete their profile from the app
+create or replace function public.profiles_guard_owner_delete()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if old.role = 'owner'
+     and auth.uid() is not null
+     and not exists (
+       select 1 from public.profiles
+       where role = 'owner' and id <> old.id
+     )
+  then
+    raise exception 'Transfer ownership before leaving';
+  end if;
+  return old;
+end $$;
+
+drop trigger if exists profiles_guard_owner_delete on public.profiles;
+create trigger profiles_guard_owner_delete
+  before delete on public.profiles
+  for each row execute function public.profiles_guard_owner_delete();
 
 -- ---------- posts ------------------------------------------
 create table if not exists public.posts (

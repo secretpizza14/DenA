@@ -95,12 +95,13 @@ state = {
 
 All in the main `<script>` of `index.html`:
 
-- **Boot/auth** — `boot()`, `handleSession(session)`, `joinWithName(name)` (signs
+- **Boot/auth** — `boot()`, `handleSession(session)` (dedupes the
+  `INITIAL_SESSION` + `getSession()` double fire), `joinWithName(name)` (signs
   in anonymously on first join), `leaveRoster()`, `signOut()`
 - **Data** — `loadAll()` pulls profiles/posts/likes/messages/comments/home_items;
   `subscribeRealtime()` subscribes to `postgres_changes` on all six tables and
-  reloads. If `comments` or `home_items` is missing it warns once and keeps the
-  rest working.
+  reloads. Bursts are coalesced with a 300ms debounce. If `comments` or
+  `home_items` is missing it warns once and keeps the rest working.
 - **Actions** — `addPost(text, img)`, `toggleLike(id)`, `deletePost(id)`,
   `addComment(postId, text)`, `deleteComment(id)`,
   `addHomeItem(title, body, pinned)`, `toggleHomePin(id)`, `deleteHomeItem(id)`,
@@ -114,6 +115,9 @@ All in the main `<script>` of `index.html`:
   `data-action="pin-home"` / `"delete-home"`
 - `shrinkImage(file, done, max)` — canvas downscale before upload (`max` defaults
   to 900; avatars use 300)
+- `relTime(ts)` — "now / 5m / 2h / 3d / Dec 3" for cards and comments
+- `isNameTaken(error)` — maps the unique-name index error to a friendly toast
+- `leaveRoster()` refuses for the last owner (DB trigger is the real guard)
 - `avatarHTML(name, avatar)` — avatar with photo or colored initial
 - `toggleTheme()` / `applyTheme()` — persist to `localStorage['dena-theme']`
 - Accent color — `applyAccent()`, `setAccent(hex)`, `resetAccent()`; lives in the
@@ -204,6 +208,9 @@ curl -s https://secretpizza14.github.io/DenA/ | grep -c "your marker"
 
 ## Known gaps
 
+- **Hardening needs a migration.** Existing projects must run
+  [`supabase/hardening.sql`](supabase/hardening.sql) once (or re-run the
+  idempotent `schema.sql`) for unique names + the last-owner delete guard.
 - **Home editors need a migration.** Existing projects must run
   [`supabase/editors.sql`](supabase/editors.sql) once — or simply re-run the now
   idempotent [`supabase/schema.sql`](supabase/schema.sql) — which widens the role
