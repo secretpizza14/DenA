@@ -5,10 +5,11 @@ Instructions for AI coding agents (and future-us) working on this project.
 ## What this is
 
 A small social feed for a middle-school club. People join a **12-seat roster**
-(the door closes at 12), post text and photos, like each other's posts, and send
-each other **direct messages** (text, photos, small videos). A top bar switches
-between **Home / Feed / Messages / Roster / Me** and toggles **dark / light** mode.
-**Home** is the landing page and is curated by the owner.
+(the door closes at 12), post text and photos, like each other's posts, comment
+on them, and send each other **direct messages** (text, photos, small videos). A
+top bar switches between **Home / Feed / Messages / Roster / Me** and toggles
+**dark / light** mode. **Home** is the landing page; the owner curates it (and
+can appoint **home editors** to help).
 
 - **Live:** https://secretpizza14.github.io/DenA/
 - **Repo:** https://github.com/secretpizza14/DenA
@@ -65,7 +66,7 @@ state = {
   me: profileId | null,     // profiles.id for the signed-in user
   authUser,                 // supabase session user (null when signed out)
   needsName,                // signed in but has no profile row yet
-  ready,                    // profiles + posts + likes + messages loaded
+  ready,                    // roster + feed + comments + home data loaded
   theme: 'dark' | 'light',
   accent: '#rrggbb' | null,   // custom accent color (null = theme default)
   members: [{ id, name, avatar, role, seat, at }],   // ≤12; role = owner/editor/member
@@ -89,7 +90,11 @@ state = {
   edit/delete any post/profile and curate the **Home** page. The owner can also
   mark members as **home editors** (`profiles.role = 'editor'`), who can add,
   pin, and delete Home notes but nothing else. Role/seat changes are owner-only
-  (enforced by the `profiles_guard_role` trigger).
+  (enforced by the `profiles_guard_role` trigger), and the **last owner cannot
+  delete their profile** (`profiles_guard_owner_delete`) — transfer ownership
+  with SQL first.
+- Names are **unique case-insensitively** (`profiles_name_lower_idx`); joining or
+  renaming to an existing name shows "That name is taken".
 
 ## Feature map
 
@@ -132,6 +137,7 @@ All in the main `<script>` of `index.html`:
   toggle per member (`data-action="toggle-editor"`)
 - Main-page controls check `canEditHome()` (owner or editor), while owner-only
   actions check `isOwner()`
+- Role helpers — `me()`, `memberById(id)`, `isOwner()`, `canEditHome()`
 - Photo chooser — `#photoBtn` opens `#photoMenu`: phones get Photo library /
   Take a photo / Choose file; laptops get the Files dialog only (a browser cannot
   reach the macOS Photos app, and the note tells the user to drag a photo onto the
@@ -182,11 +188,14 @@ GitHub Pages serves `main` / root. After editing:
 
 ```sh
 cd ~/Projects/D&A
-cp "/Users/levi/Desktop/D&A/index.html" index.html   # if edited on Desktop
 git add -A
 git commit -m "…"
 git push
+cp index.html "/Users/levi/Desktop/D&A/index.html"   # keep the Desktop copy in sync
 ```
+
+The repo is the source of truth. If you ever edit the Desktop copy instead,
+copy it back **before** committing (`cp "/Users/levi/Desktop/D&A/index.html" index.html`).
 
 Pages rebuilds in ~40s. Verify the deployed copy, don't assume:
 
@@ -227,12 +236,21 @@ curl -s https://secretpizza14.github.io/DenA/ | grep -c "your marker"
   instead of letting people join.
 - **Anonymous identity is device-bound.** The session lives in this browser. If
   someone clears site data or uses a different browser, they come back as a new
-  anonymous user and rejoin as a new seat. Seats are only freed by **Leave** (Me
-  page) or an owner removing them, so avoid letting seats fill with ghost devices.
+  anonymous user and rejoin as a new seat. Members free their own seat with
+  **Leave** (Me page); the owner frees seats with **Remove**. The **last owner
+  can't leave** — transfer ownership first — so avoid letting seats fill with
+  ghost devices.
 - **Owner = first join.** Whoever joins first owns the site. Levi must join
   before sharing the link, or a friend becomes owner.
-- **Realtime is coarse.** Every change triggers a full `loadAll()`; fine at this
-  size, but don't scale it without batching/throttling.
+- **Owner recovery is SQL-only.** If the owner profile is deleted or the owner's
+  browser is lost, there is no in-app ownership transfer. Use
+  [`supabase/fix-owner.sql`](supabase/fix-owner.sql) as the pattern: it has
+  hardcoded old/new profile IDs, moves posts/comments/home notes/messages/likes
+  to the new account, makes it `owner`, frees the old seat, and deletes the old
+  profile. Edit the IDs for the situation before running it.
+- **Realtime reloads everything.** Any change triggers a full `loadAll()`, but
+  bursts are coalesced with a 300ms debounce. Fine at this size; patch local
+  state (or refetch one table) before scaling.
 - **Storage has insert+read policies only.** Uploads use unique filenames, so
   re-uploading never needs UPDATE. Add update/delete policies if you ever reuse
   paths.
