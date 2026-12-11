@@ -73,13 +73,15 @@ state = {
   posts: [{ id, text, img, authorId, authorName, at, likes: [userId] }],
   comments: { [postId]: [{ id, postId, body, authorId, authorName, at }] },
   home: [{ id, title, body, pinned, authorId, authorName, at }],   // sorted pinned-first
-  dms: { [peerId]: [{ id, from, kind: 'text'|'image'|'video', text, media, at }] }
+  dms: { [peerId]: [{ id, from, kind: 'text'|'image'|'video', text, media, at }] },
+  facts: [{ id, topic, answer }],   // Dean's shared knowledge base
+  dean: [{ from, kind: 'text', text, at }]   // Dean chat, stored in localStorage only
 }
 ```
 
 - Tables (`profiles`, `posts`, `likes`, `messages`, `comments`, `home_items`,
-  storage bucket `media`) are defined in `supabase/schema.sql`; `SCHEMA.md`
-  documents them.
+  `bot_facts`, storage bucket `media`) are defined in `supabase/schema.sql`;
+  `SCHEMA.md` documents them.
 - **Theme** and **accent color** are the only things kept in `localStorage`
   (`dena-theme`, `dena-accent`), so each browser can look different. The theme is
   read by a tiny inline `<head>` script so it applies before first paint.
@@ -132,6 +134,13 @@ All in the main `<script>` of `index.html`:
   `localStorage['dena-accent']`
 - Messages — the open conversation is the in-memory `dmPeer`; attaches use
   `#dmPhotoInput` / `#dmVideoInput`
+- **Dean** — a pinned synthetic contact (`DEAN_ID = '__dean__'`) at the top of
+  Messages; not a roster seat. `deanReply(text)` handles greetings/thanks/identity,
+  then `deanBest()` scores `bot_facts` by keyword overlap (topic weight 3, answer
+  1; ≥0.5 wins), with `DEAN_FALLBACKS` for personality. `teachDean(topic, answer)`
+  and `forgetFact(id)` are **owner-only** (RLS enforces it too). Chat memory is
+  `localStorage['dena-dean']` via `loadDean()` / `saveDean()`; it is cleared on
+  Leave. The name "Dean" is reserved so no member can impersonate the bot.
 - Owner controls render a `✕` on any post (`data-action="delete-post"`), a
   remove `✕` in the roster (`data-action="remove-member"`), and an **Editor**
   toggle per member (`data-action="toggle-editor"`)
@@ -231,6 +240,10 @@ curl -s https://secretpizza14.github.io/DenA/ | grep -c "your marker"
 - **Comments need a migration.** Existing projects must run
   [`supabase/comments.sql`](supabase/comments.sql) once; until then the feed shows a
   one-time "Comments need setup" toast and cards simply have no comments.
+- **Dean needs a migration.** Existing projects must run
+  [`supabase/dean.sql`](supabase/dean.sql) once; until then the bot warns "Dean
+  needs setup" and uses only canned replies. Only the owner can teach him, and his
+  chat history is per-browser (it doesn't sync across devices).
 - **Name-only sign-in must be enabled.** Supabase **Authentication → Sign In /
   Providers → Anonymous sign-ins** must be on, or the gate shows an instruction
   instead of letting people join.

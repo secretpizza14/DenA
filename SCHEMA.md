@@ -72,6 +72,18 @@ Primary key: `(post_id, user_id)` — one like per person per post.
 | `pinned` | `boolean` | default `false`; pinned items sort to the top |
 | `created_at` | `timestamptz` | default `now()` |
 
+### `bot_facts` — Dean's knowledge (club bot)
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `uuid` | primary key |
+| `author_id` | `uuid` | → `profiles.id` (the owner who taught it) |
+| `topic` | `text` | 1–80 chars (question or topic keywords) |
+| `answer` | `text` | 1–1000 chars |
+| `created_at` | `timestamptz` | default `now()` |
+
+Dean's **chat history is per-browser** (`localStorage['dena-dean']`) and never
+stored in Postgres — only the facts everyone shares live in the table.
+
 ### Later (backlog)
 `invites`, `reports`, `notifications`.
 
@@ -92,6 +104,7 @@ Primary key: `(post_id, user_id)` — one like per person per post.
 | Comments on posts | `comments` |
 | Main page notes / pins | `home_items` |
 | Home editors | `profiles.role = 'editor'` |
+| Dean (club bot) | `bot_facts` (knowledge) + `localStorage` (chat) |
 | Unique names | `profiles_name_lower_idx` |
 | Unread / realtime delivery | Realtime on all tables |
 
@@ -149,6 +162,15 @@ create policy "owner update home item" on public.home_items for update to authen
   using (public.can_edit_home()) with check (public.can_edit_home());
 create policy "owner delete home item" on public.home_items for delete to authenticated
   using (public.can_edit_home());
+
+-- Dean: everyone reads his facts; only the owner teaches or forgets
+create policy "read bot facts" on public.bot_facts for select to authenticated using (true);
+create policy "owner insert bot fact" on public.bot_facts for insert to authenticated
+  with check (author_id = auth.uid() and public.is_owner());
+create policy "owner update bot fact" on public.bot_facts for update to authenticated
+  using (public.is_owner()) with check (public.is_owner());
+create policy "owner delete bot fact" on public.bot_facts for delete to authenticated
+  using (public.is_owner());
 ```
 
 `public.is_owner()` is `SECURITY DEFINER` so the policy can check the owner role
@@ -159,13 +181,14 @@ without recursive RLS.
 - Media: one public bucket, `media` (`posts/…`, `avatars/…`, `dms/…`). Uploads use
   unique filenames so inserts never need an UPDATE policy.
 - **Realtime** is on for `profiles`, `posts`, `likes`, `messages`, `comments`,
-  `home_items`; the client reloads on any change.
+  `home_items`, `bot_facts`; the client reloads on any change (debounced 300ms).
 - If comments don't appear, run [`supabase/comments.sql`](supabase/comments.sql)
   (the main `schema.sql` also includes it for fresh installs).
 - If the main page says it needs setup, run [`supabase/home.sql`](supabase/home.sql).
 - Home editors need [`supabase/editors.sql`](supabase/editors.sql) (role
   constraint, `can_edit_home()`, and an owner-only role guard). You can also
-  re-run `schema.sql` — it is idempotent and includes all three migrations.
+  re-run `schema.sql` — it is idempotent and includes every migration.
+- Dean's knowledge base needs [`supabase/dean.sql`](supabase/dean.sql).
 - Unique names and the last-owner delete guard need
   [`supabase/hardening.sql`](supabase/hardening.sql).
 - The GitHub integration in Supabase (repo → migrations) is optional; run SQL in the dashboard first.

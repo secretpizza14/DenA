@@ -15,6 +15,7 @@ dark/light toggle.
 - **Likes** — one heart per member per post
 - **Comments** — reply under any post; authors and the owner can delete
 - **Messages** — 1:1 DMs with text, photos, and small videos
+- **Dean** — the club bot, pinned at the top of Messages; the owner teaches him facts, and everyone can chat with him
 - **Roster** — exactly 12 seats, enforced by the database; when the 12th fills, the door closes
 - **Me** — profile photo, your posts, likes received, rename, sign out
 - **Dark / light mode** — one tap, remembered
@@ -26,8 +27,8 @@ dark/light toggle.
 
 ## Planned
 
-Unread badges, comments, invite links, notifications, and reporting. The table
-map and RLS live in `SCHEMA.md`; the backlog is in `FEATURES.md`.
+Unread badges, invite links, notifications, and reporting. The table map and RLS
+live in `SCHEMA.md`; the backlog is in `FEATURES.md`.
 
 ## Backend
 

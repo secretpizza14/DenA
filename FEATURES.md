@@ -33,6 +33,7 @@ Legend: ✅ shipped · 🟡 in progress · ⬜ planned · 💤 parked
 | Unique names | ✅ | case-insensitive; prevents two "Alex" entries |
 | Owner-leave guard | ✅ | the last owner can't leave or delete their profile |
 | Coalesced realtime | ✅ | bursts of changes trigger one reload (300ms) |
+| Dean (club bot) | ✅ | pinned at the top of Messages; owner teaches facts; chat memory is per-browser |
 
 ## Planned
 | Feature | Status | Notes |

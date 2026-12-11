@@ -366,6 +366,17 @@ main{max-width:1180px;margin:0 auto;padding:20px 16px 0}
 .rolebtn:hover{background:var(--hover)}
 .rolebtn.on{background:var(--accent);color:var(--accent-ink)}
 
+/* ---------- Dean (club bot) ---------- */
+.dmcontact.dean .avatar,.deanavatar{background:linear-gradient(135deg,var(--accent),var(--accent-dark));color:var(--accent-ink);font-size:15px}
+.deanform{display:flex;flex-direction:column;gap:8px;background:var(--card-2);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px}
+.deanform input,.deanform textarea{width:100%;background:var(--input);border:1px solid var(--line);border-radius:8px;color:var(--ink);font-family:var(--body);font-size:13px;padding:8px 10px;outline:none}
+.deanform textarea{min-height:64px;resize:vertical}
+.deanform input:focus,.deanform textarea:focus{border-color:var(--accent)}
+.deanform-row{display:flex;gap:8px}
+.deanfacts{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.deanfact{display:inline-flex;align-items:center;gap:2px;max-width:100%;font-size:11px;color:var(--muted);background:var(--card-2);border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 8px}
+.deantopic{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}
+
 /* ---------- gate ---------- */
 .overlay{
   position:fixed;inset:0;z-index:60;display:grid;place-items:center;
@@ -543,6 +554,10 @@ const SB_KEY = 'sb_publishable_cQyIZPCRkTve2IcftMsvTw_swUzCPQY';
 const CAP = 12;
 const THEME_KEY = 'dena-theme';
 const ACCENT_KEY = 'dena-accent';
+const DEAN_ID = '__dean__';
+const DEAN_NAME = 'Dean';
+const DEAN_KEY = 'dena-dean';
+const DEAN_MAX = 200;   // keep the local Dean thread small
 const DEFAULT_ACCENT = { dark: '#8fe36a', light: '#7ddc5a' };
 const PRESETS = ['#8fe36a', '#4ade80', '#60a5fa', '#a78bfa', '#f472b6', '#f43f5e', '#fb923c', '#facc15', '#ff8a7a', '#6ee7f9', '#e879f9', '#f97316'];
 
@@ -573,11 +588,14 @@ const EMOJI = ['🎲', '🛹', '🎧', '🍕', '🐸', '🚀', '🌈', '👾', '
 
 const loadTheme = () => { try { return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'; } catch (e) { return 'dark'; } };
 const loadAccent = () => { try { const v = localStorage.getItem(ACCENT_KEY); return v && /^#[0-9a-f]{6}$/i.test(v) ? v : null; } catch (e) { return null; } };
+const loadDean = () => { try { const v = JSON.parse(localStorage.getItem(DEAN_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
+const saveDean = () => { try { localStorage.setItem(DEAN_KEY, JSON.stringify(state.dean.slice(-DEAN_MAX))); } catch (e) {} };
 
 let state = {
   me: null, members: [], posts: [], dms: {}, comments: {}, home: [],
+  facts: [], dean: loadDean(),
   theme: loadTheme(), accent: loadAccent(), ready: false, authUser: null, needsName: false,
-  commentsWarned: false, homeWarned: false
+  commentsWarned: false, homeWarned: false, factsWarned: false
 };
 let dmPeer = null;
 let pendingImg = null;
@@ -640,6 +658,9 @@ async function joinWithName(name){
   name = (name || '').trim().slice(0, 18);
   if (!name) return toast('Pick a name first');
   if (!sb) return toast('No connection');
+  if (name.toLowerCase() === DEAN_NAME.toLowerCase()) {
+    return toast('That name is reserved for the club bot');
+  }
   if (state.members.some(m => m.name.toLowerCase() === name.toLowerCase())) {
     return toast('That name is taken — pick another');
   }
@@ -691,24 +712,28 @@ async function leaveRoster(){
 }
 
 async function signOut(){
-  if (sb) await sb.auth.signOut();
+  // Clear local state first, so Leave works even if the network call fails.
   state.authUser = null;
   state.me = null; state.ready = false; state.needsName = false;
   state.members = []; state.posts = []; state.dms = {}; state.comments = {}; state.home = []; dmPeer = null;
+  state.facts = [];
+  state.dean = []; saveDean();   // don't leave the bot chat behind for the next person
   renderAll();
+  if (sb) { try { await sb.auth.signOut(); } catch (e) {} }
 }
 
 /* ============================================================
    data
    ============================================================ */
 async function loadAll(){
-  const [p, po, l, m, c, ho] = await Promise.all([
+  const [p, po, l, m, c, ho, f] = await Promise.all([
     sb.from('profiles').select('*').order('seat', { ascending: true }),
     sb.from('posts').select('*').order('created_at', { ascending: false }),
     sb.from('likes').select('*'),
     sb.from('messages').select('*').order('created_at', { ascending: true }),
     sb.from('comments').select('*').order('created_at', { ascending: true }),
-    sb.from('home_items').select('*')
+    sb.from('home_items').select('*'),
+    sb.from('bot_facts').select('*').order('created_at', { ascending: true })
   ]);
   if (p.error){ toast(p.error.message); return; }
   if (c.error && !state.commentsWarned){
@@ -718,6 +743,10 @@ async function loadAll(){
   if (ho.error && !state.homeWarned){
     state.homeWarned = true;
     toast('Main page needs setup: run supabase/home.sql');
+  }
+  if (f.error && !state.factsWarned){
+    state.factsWarned = true;
+    toast('Dean needs setup: run supabase/dean.sql');
   }
 
   state.members = (p.data || []).map(mapProfile);
@@ -758,6 +787,10 @@ async function loadAll(){
     at: new Date(r.created_at).getTime()
   })).sort((a, b) => (b.pinned - a.pinned) || (b.at - a.at));
 
+  state.facts = (f.error ? [] : (f.data || [])).map(r => ({
+    id: r.id, topic: r.topic, answer: r.answer
+  }));
+
   state.ready = true;
   renderAll();
 }
@@ -777,6 +810,7 @@ function subscribeRealtime(){
     .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, refresh)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'comments' }, refresh)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'home_items' }, refresh)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'bot_facts' }, refresh)
     .subscribe();
 }
 
@@ -892,6 +926,9 @@ async function setEditor(id, on){
 async function renameMe(name){
   name = (name || '').trim().slice(0, 18);
   if (!name) return toast("Name can't be empty");
+  if (name.toLowerCase() === DEAN_NAME.toLowerCase()) {
+    return toast('That name is reserved for the club bot');
+  }
   const { error } = await sb.from('profiles').update({ name }).eq('id', state.me);
   if (error) {
     if (isNameTaken(error)) return toast('That name is taken — pick another');
@@ -914,6 +951,20 @@ async function setAvatar(dataUrl){
 
 async function sendDM(kind, payload){
   if (!dmPeer || !state.me) return;
+
+  // Dean isn't a profile, so his thread lives only on this device.
+  if (dmPeer === DEAN_ID){
+    if (kind !== 'text') return toast('Dean only chats in text for now');
+    const text = (payload || '').trim();
+    if (!text) return;
+    state.dean.push({ from: state.me, kind: 'text', text, at: Date.now() });
+    const answer = deanReply(text);
+    state.dean.push({ from: DEAN_ID, kind: 'text', text: answer, at: Date.now() + 1 });
+    saveDean();
+    renderDMs();
+    return;
+  }
+
   let media = null;
   if (kind !== 'text'){
     try { media = await uploadDataUrl(payload, `dms/${uid()}.${kind === 'video' ? 'mp4' : 'jpg'}`); }
@@ -925,6 +976,79 @@ async function sendDM(kind, payload){
   });
   if (error) return toast(error.message);
   await loadAll();
+}
+
+/* ============================================================
+   Dean — the club bot (client-side, no API)
+   ============================================================ */
+const DEAN_STOP = new Set(('a an the is are was were be been being to of and or in on at for with about as by from ' +
+  'that this these those it its i you he she we they me my your our their do does did can could would should will ' +
+  'what who when where why how not no yes hi hello hey thanks thank please').split(' '));
+
+function deanWords(s){
+  return (s || '').toLowerCase().replace(/[^a-z0-9\s']/g, ' ').split(/\s+/)
+    .filter(w => w.length > 1 && !DEAN_STOP.has(w));
+}
+
+function deanScore(q, fact){
+  const t = new Set(deanWords(fact.topic));
+  const a = new Set(deanWords(fact.answer));
+  let s = 0;
+  for (const w of q){
+    if (t.has(w)) s += 3;
+    else if (a.has(w)) s += 1;
+  }
+  return q.length ? s / (q.length * 3) : 0;
+}
+
+function deanBest(text){
+  const q = [...new Set(deanWords(text))];
+  if (!q.length) return null;
+  let best = null, bestScore = 0;
+  for (const f of state.facts){
+    const sc = deanScore(q, f);
+    if (sc > bestScore){ bestScore = sc; best = f; }
+  }
+  return bestScore >= 0.5 ? best : null;
+}
+
+const DEAN_FALLBACKS = [
+  "I'm still learning! The owner can teach me that.",
+  "Good question — I don't know that one yet. 🧠",
+  "That's outside my notes. Ask the owner to teach me.",
+  "I'm a club bot, not a genius. Try asking about the club!",
+  "Not in my notes yet. Maybe the owner can teach me."
+];
+
+function deanReply(text){
+  const t = (text || '').toLowerCase().trim();
+  if (/^(hi|hey|hello|yo|sup|hiya|howdy)\b/.test(t)) return "Hey! I'm Dean, the club bot. Ask me about the club or just chat. 🧠";
+  if (/\b(thanks|thank you|thx|ty)\b/.test(t)) return 'Anytime! 🧠';
+  if (/\b(bye|goodbye|see ya|see you|later)\b/.test(t)) return 'See you! 👋';
+  if (/\b(who are you|what are you|your name|who is dean)\b/.test(t)) return "I'm Dean — D&A's club bot. The owner teaches me facts, and everyone can chat with me.";
+  if (/\b(help|what can you do)\b/.test(t)) return 'Ask me about the club — meetings, snacks, people. The owner can teach me new answers with the Teach panel.';
+  const f = deanBest(t);
+  return f ? f.answer : DEAN_FALLBACKS[t.length % DEAN_FALLBACKS.length];
+}
+
+async function teachDean(topic, answer){
+  if (!isOwner()) return toast('Only the owner can teach Dean');
+  topic = (topic || '').trim().slice(0, 80);
+  answer = (answer || '').trim().slice(0, 1000);
+  if (!topic) return toast('Add a question or topic');
+  if (!answer) return toast('Add an answer');
+  const { error } = await sb.from('bot_facts').insert({ topic, answer, author_id: state.me });
+  if (error) return toast(error.message);
+  await loadAll();
+  toast('Dean learned that');
+}
+
+async function forgetFact(id){
+  if (!isOwner()) return toast('Only the owner can edit Dean');
+  const { error } = await sb.from('bot_facts').delete().eq('id', id);
+  if (error) return toast(error.message);
+  await loadAll();
+  toast('Forgotten');
 }
 
 async function uploadDataUrl(dataUrl, path){
@@ -1088,22 +1212,66 @@ function dmBubble(msg){
 }
 
 function renderDMs(){
-  if (dmPeer && !memberById(dmPeer)) dmPeer = null;
+  if (dmPeer && dmPeer !== DEAN_ID && !memberById(dmPeer)) dmPeer = null;
   const list = $('#dmList'), thread = $('#dmThread'), wrap = $('#dmwrap');
   const others = state.members.filter(m => m.id !== state.me);
-  list.innerHTML = `<h2>Messages</h2>` + (others.length ? others.map(m => {
+
+  // Dean is pinned on top, always available, and never takes a roster seat.
+  const deanLast = state.dean[state.dean.length - 1];
+  const deanPv = !deanLast ? 'Ask me anything' : esc((deanLast.text || '').slice(0, 42));
+  const deanBtn = `<button class="dmcontact dean${dmPeer === DEAN_ID ? ' active' : ''}" data-dm="${DEAN_ID}" type="button">
+    <span class="avatar">🧠</span>
+    <span class="nm">${DEAN_NAME} <span class="editortag">bot</span></span>
+    <span class="pv">${deanPv}</span>
+  </button>`;
+
+  list.innerHTML = `<h2>Messages</h2>` + deanBtn + (others.length ? others.map(m => {
     const msgs = state.dms[m.id] || [];
     const last = msgs[msgs.length - 1];
     const pv = !last ? 'Say hi'
       : last.kind === 'image' ? '📷 Photo'
       : last.kind === 'video' ? '🎬 Video'
-      : esc(last.text || '').slice(0, 42);
+      : esc((last.text || '').slice(0, 42));
     return `<button class="dmcontact ${dmPeer === m.id ? 'active' : ''}" data-dm="${m.id}" type="button">
       ${avatarHTML(m.name, m.avatar)}
       <span class="nm">${esc(m.name)}</span>
       <span class="pv">${pv}</span>
     </button>`;
   }).join('') : `<p class="empty">No one else is on the roster yet.</p>`);
+
+  // Dean's thread: local memory, owner-only teaching.
+  if (dmPeer === DEAN_ID){
+    const owner = isOwner();
+    const msgs = state.dean;
+    thread.innerHTML = `
+      <div class="dmhead">
+        <button class="iconbtn" type="button" data-dm-back aria-label="Back">←</button>
+        <span class="avatar deanavatar">🧠</span>
+        <b>${DEAN_NAME} <span class="editortag">bot</span></b>
+        ${owner ? `<button class="btn ghost" type="button" id="teachBtn" style="margin-left:auto">Teach</button>` : ''}
+      </div>
+      ${owner ? `<form class="deanform" id="teachForm" hidden>
+        <input type="text" id="teachTopic" maxlength="80" placeholder="Question or topic (e.g. When do we meet?)" autocomplete="off">
+        <textarea id="teachAnswer" maxlength="1000" placeholder="Dean's answer"></textarea>
+        <div class="deanform-row">
+          <button class="btn" type="submit">Teach Dean</button>
+          <button class="btn ghost" type="button" id="teachClose">Close</button>
+        </div>
+      </form>
+      ${state.facts.length ? `<div class="deanfacts">${state.facts.map(f => `<span class="deanfact"><span class="deantopic">${esc(f.topic)}</span><button class="delbtn" data-action="forget-fact" data-id="${f.id}" title="Forget this" aria-label="Forget this">✕</button></span>`).join('')}</div>` : ''}` : ''}
+      <div class="dmmessages" id="dmMessages">
+        ${msgs.length ? msgs.map(dmBubble).join('')
+          : `<div class="bubble them">Hi! I'm Dean 🧠 — ask me about the club, or just say hi.<span class="when">now</span></div>`}
+      </div>
+      <form class="dmcomposer" id="dmForm">
+        <input type="text" id="dmText" maxlength="500" placeholder="Message ${DEAN_NAME}…" autocomplete="off" aria-label="Message">
+        <button class="btn" type="submit">Send</button>
+      </form>`;
+    wrap.classList.add('thread');
+    const box = $('#dmMessages');
+    if (box) box.scrollTop = box.scrollHeight;
+    return;
+  }
 
   const peer = memberById(dmPeer);
   if (!peer){ wrap.classList.remove('thread'); thread.innerHTML = `<p class="empty">Pick someone to message.</p>`; return; }
@@ -1386,6 +1554,16 @@ document.addEventListener('click', e => {
   const contact = e.target.closest('[data-dm]');
   if (contact) { dmPeer = contact.dataset.dm; renderDMs(); return; }
   if (e.target.closest('[data-dm-back]')) { dmPeer = null; renderDMs(); return; }
+  if (e.target.closest('#teachBtn')) {
+    const f = $('#teachForm');
+    if (f) f.hidden = false;
+    const t = $('#teachTopic');
+    if (t) t.focus();
+    return;
+  }
+  if (e.target.closest('#teachClose')) { const f = $('#teachForm'); if (f) f.hidden = true; return; }
+  const ff = e.target.closest('[data-action="forget-fact"]');
+  if (ff) { forgetFact(ff.dataset.id); return; }
   if (e.target.closest('#dmPhotoBtn')) { $('#dmPhotoInput').click(); return; }
   if (e.target.closest('#dmVideoBtn')) { $('#dmVideoInput').click(); return; }
 });
@@ -1402,6 +1580,16 @@ document.addEventListener('submit', e => {
     e.preventDefault();
     const v = $('#dmText').value.trim();
     if (v) sendDM('text', v);
+    $('#dmText').value = '';
+    return;
+  }
+  if (e.target.id === 'teachForm'){
+    e.preventDefault();
+    teachDean($('#teachTopic').value, $('#teachAnswer').value);
+    $('#teachTopic').value = '';
+    $('#teachAnswer').value = '';
+    const f = $('#teachForm');
+    if (f) f.hidden = true;
     return;
   }
   if (e.target.id !== 'renameForm') return;
