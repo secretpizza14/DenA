@@ -373,6 +373,7 @@ main{max-width:1180px;margin:0 auto;padding:20px 16px 0}
 .deanform textarea{min-height:64px;resize:vertical}
 .deanform input:focus,.deanform textarea:focus{border-color:var(--accent)}
 .deanform-row{display:flex;gap:8px}
+.deanhint{font-size:11px;color:var(--muted);margin:0;line-height:1.4}
 .deanfacts{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
 .deanfact{display:inline-flex;align-items:center;gap:2px;max-width:100%;font-size:11px;color:var(--muted);background:var(--card-2);border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 8px}
 .deantopic{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}
@@ -985,9 +986,23 @@ const DEAN_STOP = new Set(('a an the is are was were be been being to of and or 
   'that this these those it its i you he she we they me my your our their do does did can could would should will ' +
   'what who when where why how not no yes hi hello hey thanks thank please').split(' '));
 
+// Light stemming so "meets" matches "meet", "fridays" matches "friday", etc.
+function deanStem(w){
+  if (w.length > 5 && w.endsWith('ing')) return w.slice(0, -3);
+  if (w.length > 4 && w.endsWith('ies')) return w.slice(0, -3) + 'y';
+  if (w.length > 4 && w.endsWith('ed'))  return w.slice(0, -2);
+  if (w.length > 4 && w.endsWith('es'))  return w.slice(0, -2);
+  if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) return w.slice(0, -1);
+  return w;
+}
+
 function deanWords(s){
-  return (s || '').toLowerCase().replace(/[^a-z0-9\s']/g, ' ').split(/\s+/)
-    .filter(w => w.length > 1 && !DEAN_STOP.has(w));
+  return (s || '').toLowerCase()
+    .replace(/['’]/g, ' ')                 // what's -> what s (drops the stray s)
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter(w => w.length > 1 && !DEAN_STOP.has(w))
+    .map(deanStem);
 }
 
 function deanScore(q, fact){
@@ -1038,9 +1053,13 @@ async function teachDean(topic, answer){
   if (!topic) return toast('Add a question or topic');
   if (!answer) return toast('Add an answer');
   const { error } = await sb.from('bot_facts').insert({ topic, answer, author_id: state.me });
-  if (error) return toast(error.message);
+  if (error){
+    if (/bot_facts|does not exist|relation/i.test(error.message)) return toast('Dean needs setup: run supabase/dean.sql');
+    if (/row-level security|policy|permission/i.test(error.message)) return toast('Only the owner can teach Dean');
+    return toast(error.message);
+  }
   await loadAll();
-  toast('Dean learned that');
+  toast('Dean learned: ' + topic);
 }
 
 async function forgetFact(id){
@@ -1253,6 +1272,7 @@ function renderDMs(){
       ${owner ? `<form class="deanform" id="teachForm" hidden>
         <input type="text" id="teachTopic" maxlength="80" placeholder="Question or topic (e.g. When do we meet?)" autocomplete="off">
         <textarea id="teachAnswer" maxlength="1000" placeholder="Dean's answer"></textarea>
+        <p class="deanhint">Tip: put the question in the first box exactly as you'll ask it, e.g. “When do we meet?”</p>
         <div class="deanform-row">
           <button class="btn" type="submit">Teach Dean</button>
           <button class="btn ghost" type="button" id="teachClose">Close</button>
