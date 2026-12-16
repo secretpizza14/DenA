@@ -15,7 +15,7 @@ in the thread — even the owner can't read them.
 **Auth model:** everyone joins with Supabase **anonymous sign-in**, so there is
 no email or password for members. As an owner-only recovery path, the owner can
 set an **owner code** in **Me**. That calls `supabase.auth.updateUser({ email:
-'owner@dena.club', password: code })` once, converting the owner's anonymous user
+'dena-owner@dena.club', password: code })` once, converting the owner's anonymous user
 into a permanent email/password user. From then on the gate's **Owner? Sign in
 with your code** form calls `signInWithPassword`; the same auth user (and profile)
 comes back on any browser. No tables or RLS changes are involved — Supabase Auth

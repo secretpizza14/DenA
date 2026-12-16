@@ -587,7 +587,7 @@ const DEAN_KEY = 'dena-dean';
 const DEAN_MAX = 200;   // keep the local Dean thread small
 // Owner recovery: the owner account gets a real password (their "code") on a
 // hidden address, so a new browser can sign back into the same profile.
-const OWNER_EMAIL = 'owner@dena.club';
+const OWNER_EMAIL = 'dena-owner@dena.club';
 const OWNER_CODE_MIN = 8;
 const DEFAULT_ACCENT = { dark: '#8fe36a', light: '#7ddc5a' };
 const PRESETS = ['#8fe36a', '#4ade80', '#60a5fa', '#a78bfa', '#f472b6', '#f43f5e', '#fb923c', '#facc15', '#ff8a7a', '#6ee7f9', '#e879f9', '#f97316'];
@@ -796,7 +796,7 @@ async function setOwnerCode(code){
     return toast(e.message || 'Network error');
   }
   if (error){
-    if (/already registered|already been registered|email.*(exists|taken)/i.test(error.message)){
+    if (/already registered|already been registered|already.*(use|taken|exists)|email.*(exists|taken|in use)/i.test(error.message)){
       return toast('Owner email is already taken — tell Levi');
     }
     return toast(error.message);
