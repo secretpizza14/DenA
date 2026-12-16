@@ -630,6 +630,7 @@ let state = {
 };
 let dmPeer = null;
 let pendingImg = null;
+let authCheck = 0;           // bumps on each session lookup; stale lookups bail out
 let gateOwnerMode = false;   // gate is showing the owner-code form
 let ownerBusy = false;       // owner sign-in request in flight
 
@@ -666,6 +667,7 @@ async function handleSession(session){
   // onAuthStateChange emits INITIAL_SESSION and boot() also calls getSession();
   // skip the duplicate so we don't load everything twice on boot.
   if (session && state.authUser && state.authUser.id === session.user.id) return;
+  const check = ++authCheck;
   state.authUser = session ? session.user : null;
   if (!session){
     state.me = null; state.ready = false; state.needsName = false;
@@ -673,10 +675,17 @@ async function handleSession(session){
     renderAll();
     return;
   }
-  const { data: profile, error } = await sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
+  const userId = session.user.id;
+  // A join can finish (or another session can arrive) while we await the
+  // network. Never let a stale lookup overwrite the current session.
+  const current = () => check === authCheck && state.authUser && state.authUser.id === userId;
+  const { data: profile, error } = await sb.from('profiles').select('*').eq('id', userId).maybeSingle();
+  if (!current()) return;
   if (error){ toast(error.message); return; }
   if (!profile){
+    if (state.me === userId) return;
     const { data: roster } = await sb.from('profiles').select('*').order('seat');
+    if (!current() || state.me === userId) return;
     state.members = (roster || []).map(mapProfile);
     state.me = null; state.ready = false; state.needsName = true;
     renderAll();
@@ -728,6 +737,10 @@ async function joinWithName(name){
     if (isNameTaken(error)) return toast('That name is taken — pick another');
     return toast(error.message);
   }
+  // The join succeeded: cancel any profile lookup that started during
+  // signInAnonymously() and may have seen no profile before this insert.
+  authCheck++;
+  state.authUser = user;
   state.me = data.id;
   state.needsName = false;
   await loadAll();
