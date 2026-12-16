@@ -55,6 +55,14 @@ can appoint **home editors** to help).
   anonymous session persists in the browser; pick a name and you're in. This must
   be enabled once in Supabase **Authentication → Sign In / Providers → Anonymous
   sign-ins**.
+- **Owner code (owner-only exception):** `OWNER_EMAIL` is a hidden synthetic
+  address. `setOwnerCode(code)` (Me → Owner code) calls
+  `sb.auth.updateUser({ email: OWNER_EMAIL, password: code })` once, converting
+  the owner's anonymous user into a permanent email/password user. From then on
+  `signInOwner(code)` at the gate calls `signInWithPassword`, returning the same
+  auth user and profile on any browser. The code is never stored in the file.
+  **Confirm email** (and "Secure email change") must be off in Supabase, or the
+  email lands in `new_email` and sign-in fails; the UI detects this.
 - Feed layout is CSS multi-column masonry (`columns: 3` → 2 → 1).
 
 ## Data model
@@ -104,7 +112,9 @@ All in the main `<script>` of `index.html`:
 
 - **Boot/auth** — `boot()`, `handleSession(session)` (dedupes the
   `INITIAL_SESSION` + `getSession()` double fire), `joinWithName(name)` (signs
-  in anonymously on first join), `leaveRoster()`, `signOut()`
+  in anonymously on first join), `signInOwner(code)` / `setOwnerCode(code)`
+  (owner recovery), `gateOwnerMode` (gate switches between name and code forms),
+  `leaveRoster()`, `signOut()`
 - **Data** — `loadAll()` pulls profiles/posts/likes/messages/comments/home_items;
   `subscribeRealtime()` subscribes to `postgres_changes` on all six tables and
   reloads. Bursts are coalesced with a 300ms debounce. If `comments` or
@@ -253,6 +263,11 @@ curl -s https://secretpizza14.github.io/DenA/ | grep -c "your marker"
   **Leave** (Me page); the owner frees seats with **Remove**. The **last owner
   can't leave** — transfer ownership first — so avoid letting seats fill with
   ghost devices.
+- **Owner recovery is the owner code.** Once the owner sets a code in **Me**,
+  they can use **Owner? Sign in with your code** at the gate on any browser and
+  get the same profile back — no SQL, no duplicate seat. This is the recommended
+  fix if the owner's session is lost. If no code was set yet, the old SQL merge
+  (`supabase/merge-linkoman.sql`) is still the fallback.
 - **Owner = first join.** Whoever joins first owns the site. Levi must join
   before sharing the link, or a friend becomes owner.
 - **Owner recovery is SQL-only.** If the owner profile is deleted or the owner's

@@ -23,6 +23,7 @@ Legend: ✅ shipped · 🟡 in progress · ⬜ planned · 💤 parked
 | Profile photo | ✅ | 300px, stored in Supabase Storage |
 | Direct messages | ✅ | text, photo, small video, real delivery |
 | Name-only sign-in (anonymous) | ✅ | no email/password; enable in Supabase |
+| Owner code login | ✅ | owner sets a secret code in Me; use it at the gate on any device (owner-only) |
 | Owner role | ✅ | first to join is owner; can delete any post / remove members |
 | Home editors | ✅ | owner grants in Roster; they can add / pin / delete main-page notes |
 | Shared data across devices | ✅ | Supabase Postgres |

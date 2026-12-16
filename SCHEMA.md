@@ -12,6 +12,16 @@ editor** status. Editors can add, pin, and delete main-page notes; members can
 create their own posts, like, comment, and DM. DMs stay private to the two people
 in the thread — even the owner can't read them.
 
+**Auth model:** everyone joins with Supabase **anonymous sign-in**, so there is
+no email or password for members. As an owner-only recovery path, the owner can
+set an **owner code** in **Me**. That calls `supabase.auth.updateUser({ email:
+'owner@dena.club', password: code })` once, converting the owner's anonymous user
+into a permanent email/password user. From then on the gate's **Owner? Sign in
+with your code** form calls `signInWithPassword`; the same auth user (and profile)
+comes back on any browser. No tables or RLS changes are involved — Supabase Auth
+stores the hashed password. The project must have **Confirm email** turned off so
+the synthetic address never needs a confirmation link.
+
 ## Tables
 
 ### `profiles` — the roster (max 12)

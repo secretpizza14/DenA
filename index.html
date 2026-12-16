@@ -110,6 +110,12 @@ body{
 .accentcopy b{display:block;font-size:14px;font-weight:700;margin-bottom:2px}
 .accentcopy span{font-size:12px;color:var(--muted);line-height:1.35}
 .accentpresets{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.ownercode{display:flex;gap:10px;flex-wrap:wrap}
+.ownercode input{
+  flex:1;min-width:160px;background:var(--input);border:1px solid var(--line);
+  border-radius:999px;color:var(--ink);font-family:var(--body);font-size:14px;padding:10px 14px;outline:none;
+}
+.ownercode input:focus{border-color:var(--accent)}
 .swatch{
   height:24px;border-radius:7px;border:1px solid var(--line);
   cursor:pointer;background:var(--sw);transition:transform .1s ease;
@@ -391,12 +397,18 @@ main{max-width:1180px;margin:0 auto;padding:20px 16px 0}
 }
 .logo{font-family:var(--pixel);font-size:52px;letter-spacing:3px;color:var(--ink);text-shadow:3px 3px 0 var(--accent-dark)}
 .gatesub{color:var(--muted);font-size:14px;margin:6px 0 22px}
-#nameForm{display:flex;gap:10px;flex-wrap:wrap}
-#nameForm input{
+#nameForm,#ownerForm{display:flex;gap:10px;flex-wrap:wrap}
+#nameForm input,#ownerForm input{
   flex:1;min-width:140px;background:var(--input);border:1px solid var(--line);
   border-radius:999px;color:var(--ink);font-family:var(--body);font-size:15px;padding:11px 16px;outline:none;
 }
-#nameForm input:focus{border-color:var(--accent)}
+#nameForm input:focus,#ownerForm input:focus{border-color:var(--accent)}
+#ownerForm input{letter-spacing:.5px}
+.gateowner{
+  background:none;border:0;padding:4px;margin-top:14px;cursor:pointer;
+  color:var(--muted);font-family:var(--body);font-size:12px;text-decoration:underline;
+}
+.gateowner:hover{color:var(--ink)}
 .gatenote{color:var(--muted);font-size:12px;margin-top:16px}
 .gatenote.full{color:var(--danger)}
 
@@ -526,6 +538,15 @@ main{max-width:1180px;margin:0 auto;padding:20px 16px 0}
       <div class="accentpresets" id="accentPresets"></div>
       <button class="btn ghost" type="button" id="accentReset" style="margin-top:14px">Reset to default</button>
     </div>
+    <div class="panel" id="ownerCodePanel" hidden>
+      <h2>Owner code</h2>
+      <p class="hint">Set a secret code once. On any device, use it at the join screen to sign back into this owner account — no email, no SQL, no moving posts.</p>
+      <form id="ownerCodeForm" class="ownercode">
+        <input type="password" id="ownerCodeInput" maxlength="72" placeholder="New owner code" autocomplete="new-password" aria-label="New owner code">
+        <button class="btn" type="submit">Set code</button>
+      </form>
+      <p class="hint" id="ownerCodeHint"></p>
+    </div>
     <input type="file" id="avatarInput" accept="image/*" hidden>
   </section>
 </main>
@@ -539,6 +560,11 @@ main{max-width:1180px;margin:0 auto;padding:20px 16px 0}
       <input id="nameInput" maxlength="18" placeholder="Your name" autocomplete="off" aria-label="Display name">
       <button class="btn" type="submit" id="nameBtn">Join</button>
     </form>
+    <form id="ownerForm" hidden>
+      <input id="ownerCode" type="password" placeholder="Owner code" autocomplete="current-password" aria-label="Owner code">
+      <button class="btn" type="submit" id="ownerBtn">Sign in</button>
+    </form>
+    <button class="gateowner" type="button" id="ownerToggle">Owner? Sign in with your code</button>
     <p class="gatenote" id="gateNote"></p>
   </div>
 </div>
@@ -559,6 +585,10 @@ const DEAN_ID = '__dean__';
 const DEAN_NAME = 'Dean';
 const DEAN_KEY = 'dena-dean';
 const DEAN_MAX = 200;   // keep the local Dean thread small
+// Owner recovery: the owner account gets a real password (their "code") on a
+// hidden address, so a new browser can sign back into the same profile.
+const OWNER_EMAIL = 'owner@dena.club';
+const OWNER_CODE_MIN = 8;
 const DEFAULT_ACCENT = { dark: '#8fe36a', light: '#7ddc5a' };
 const PRESETS = ['#8fe36a', '#4ade80', '#60a5fa', '#a78bfa', '#f472b6', '#f43f5e', '#fb923c', '#facc15', '#ff8a7a', '#6ee7f9', '#e879f9', '#f97316'];
 
@@ -600,6 +630,8 @@ let state = {
 };
 let dmPeer = null;
 let pendingImg = null;
+let gateOwnerMode = false;   // gate is showing the owner-code form
+let ownerBusy = false;       // owner sign-in request in flight
 
 const memberById = id => state.members.find(m => m.id === id) || null;
 const me = () => memberById(state.me);
@@ -702,6 +734,73 @@ async function joinWithName(name){
   toast('Welcome, ' + name + '!');
 }
 
+// Owner recovery: sign into the permanent owner account with the secret code.
+// The code is the password; it is never stored in this file.
+async function signInOwner(code){
+  code = (code || '').trim();
+  if (!code) return toast('Enter your owner code');
+  if (!sb) return toast('No connection');
+  ownerBusy = true;
+  renderGate();
+  let error = null;
+  try {
+    ({ error } = await sb.auth.signInWithPassword({ email: OWNER_EMAIL, password: code }));
+  } catch (e) {
+    error = e;
+  } finally {
+    ownerBusy = false;
+    renderGate();
+  }
+  if (error){
+    if (/invalid login credentials/i.test(error.message)) return toast("That code didn't match");
+    if (/email not confirmed/i.test(error.message)){
+      return toast('Turn off "Confirm email" in Supabase, then set your code again');
+    }
+    return toast(error.message);
+  }
+  const input = $('#ownerCode');
+  if (input) input.value = '';
+  gateOwnerMode = false;
+  toast('Welcome back');
+  // onAuthStateChange loads the profile and hides the gate.
+}
+
+// Me → Owner code: convert this anonymous account into a permanent one whose
+// password is the code, so any browser can sign back into it.
+async function setOwnerCode(code){
+  if (!isOwner()) return toast('Only the owner can set this');
+  code = (code || '').trim();
+  if (code.length < OWNER_CODE_MIN) return toast(`Use at least ${OWNER_CODE_MIN} characters`);
+  if (!sb) return toast('No connection');
+
+  const hasLogin = !!(state.authUser && (state.authUser.email || '').toLowerCase() === OWNER_EMAIL);
+  let data = null, error = null;
+  try {
+    ({ data, error } = await sb.auth.updateUser(
+      hasLogin ? { password: code } : { email: OWNER_EMAIL, password: code }
+    ));
+  } catch (e) {
+    return toast(e.message || 'Network error');
+  }
+  if (error){
+    if (/already registered|already been registered|email.*(exists|taken)/i.test(error.message)){
+      return toast('Owner email is already taken — tell Levi');
+    }
+    return toast(error.message);
+  }
+
+  // If email confirmation is still on, Supabase parks the change in new_email.
+  const user = data && data.user;
+  if (!hasLogin && (!user || !user.email)){
+    return toast('Turn off "Confirm email" in Supabase, then try again');
+  }
+  state.authUser = user || state.authUser;
+  const input = $('#ownerCodeInput');
+  if (input) input.value = '';
+  toast(hasLogin ? 'Owner code updated' : 'Owner code set — use it to sign in anywhere');
+  renderMe();
+}
+
 // Leaving frees the seat (deletes the profile, which cascades their posts) and
 // drops the anonymous session so this browser starts clean.
 async function leaveRoster(){
@@ -719,6 +818,7 @@ async function signOut(){
   state.members = []; state.posts = []; state.dms = {}; state.comments = {}; state.home = []; dmPeer = null;
   state.facts = [];
   state.dean = []; saveDean();   // don't leave the bot chat behind for the next person
+  gateOwnerMode = false; ownerBusy = false;
   renderAll();
   if (sb) { try { await sb.auth.signOut(); } catch (e) {} }
 }
@@ -1210,6 +1310,17 @@ function renderMe(){
       <button class="btn ghost" type="submit">Rename</button>
       <button class="btn ghost" type="button" id="signOutBtn" title="${m.role === 'owner' ? "Owners can't leave" : 'Leave the roster'}">Leave</button>
     </form>` : `<p class="empty">${state.authUser ? 'Pick a name to join the roster.' : 'Sign in to join.'}</p>`;
+
+  const ocp = $('#ownerCodePanel');
+  if (ocp){
+    ocp.hidden = !(m && m.role === 'owner');
+    const hint = $('#ownerCodeHint');
+    if (hint){
+      hint.textContent = (state.authUser && (state.authUser.email || '').toLowerCase() === OWNER_EMAIL)
+        ? 'Your code is set. Enter a new one to change it.'
+        : 'No code yet. Set one so you can sign back in on any device.';
+    }
+  }
 }
 
 function renderWho(){
@@ -1321,21 +1432,34 @@ function renderGate(){
   if (!sb){
     gate.hidden = false;
     $('#nameForm').hidden = true;
+    $('#ownerForm').hidden = true;
+    $('#ownerToggle').hidden = true;
     $('#gateSub').textContent = 'Could not connect to the server.';
     $('#gateNote').textContent = 'Check your internet connection and reload.';
     return;
   }
   if (state.me && state.ready){ gate.hidden = true; return; }
   gate.hidden = false;
-  $('#nameForm').hidden = false;
-  $('#gateSub').textContent = 'Pick a name to join the roster. No email needed.';
   const full = state.members.length >= CAP;
+  $('#nameForm').hidden = gateOwnerMode;
+  $('#ownerForm').hidden = !gateOwnerMode;
+  $('#ownerToggle').hidden = false;
+  $('#ownerToggle').textContent = gateOwnerMode
+    ? '← Back to joining'
+    : 'Owner? Sign in with your code';
+  $('#gateSub').textContent = gateOwnerMode
+    ? 'Enter your owner code to sign back in.'
+    : 'Pick a name to join the roster. No email needed.';
   $('#nameInput').disabled = full;
   $('#nameBtn').disabled = full;
-  $('#gateNote').textContent = full
-    ? 'Roster is full — 12/12.'
-    : (state.members.length ? `${state.members.length} of ${CAP} seats filled` : '');
-  $('#gateNote').classList.toggle('full', full);
+  $('#ownerCode').disabled = ownerBusy;
+  $('#ownerBtn').disabled = ownerBusy;
+  $('#gateNote').textContent = gateOwnerMode
+    ? 'Owner-only. Everyone else joins with a name.'
+    : (full
+      ? 'Roster is full — 12/12.'
+      : (state.members.length ? `${state.members.length} of ${CAP} seats filled` : ''));
+  $('#gateNote').classList.toggle('full', !gateOwnerMode && full);
 }
 
 function renderAll(){
@@ -1472,6 +1596,23 @@ if (isTouch) {
 $('#nameForm').addEventListener('submit', e => {
   e.preventDefault();
   joinWithName($('#nameInput').value);
+});
+
+/* ---------- owner code (gate + Me) ---------- */
+$('#ownerToggle').addEventListener('click', () => {
+  gateOwnerMode = !gateOwnerMode;
+  renderGate();
+  if (gateOwnerMode){
+    setTimeout(() => { const i = $('#ownerCode'); if (i) i.focus(); }, 0);
+  }
+});
+$('#ownerForm').addEventListener('submit', e => {
+  e.preventDefault();
+  signInOwner($('#ownerCode').value);
+});
+$('#ownerCodeForm').addEventListener('submit', e => {
+  e.preventDefault();
+  setOwnerCode($('#ownerCodeInput').value);
 });
 
 function updateCharCount(){

@@ -21,6 +21,7 @@ dark/light toggle.
 - **Dark / light mode** — one tap, remembered
 - **Accent color** — open **Me → Customize** for the color wheel and presets (saved per browser)
 - **Name-only join** — type a name and you're in; no email, no password
+- **Owner code** — the owner can set one secret code in **Me**, then use it at the join screen to sign back into the same account on any device (owner-only; no email)
 - **Owner** — the first person to join can delete any post, remove members, and make someone a **home editor**; the last owner can't leave
 - **Home editors** — people the owner picks can add, pin, and delete notes on the main page
 - **Shared + live** — data lives in Supabase and updates in real time
@@ -35,6 +36,11 @@ live in `SCHEMA.md`; the backlog is in `FEATURES.md`.
 Supabase project **DenA** (`zsjeiwwfdskjxwqwzril`). Run `supabase/schema.sql`
 once in the SQL Editor, and enable **Authentication → Sign In / Providers →
 Anonymous sign-ins** so people can join with just a name.
+
+For the **owner code**, also turn off **Authentication → Sign In / Providers →
+Email → Confirm email** (and "Secure email change", if shown). The owner account
+then gets a hidden email + password (the code), so it can be recovered on any
+browser. Everyone else still joins with only a name.
 
 ## Run it
 
