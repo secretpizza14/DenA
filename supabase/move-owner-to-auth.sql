@@ -69,7 +69,7 @@ begin
   update public.profiles
      set role = 'editor'
    where id = 'f70e971d-29d1-4249-a4f7-146be1e3078c'
-     and lower(name) = 'kaddydaddy'
+     and lower(name) = 'kadydaddy'
      and role <> 'owner';
 
   -- remove the unused extra login (never fails this script)
