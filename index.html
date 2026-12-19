@@ -793,13 +793,15 @@ async function setOwnerCode(code){
       hasLogin ? { password: code } : { email: OWNER_EMAIL, password: code }
     ));
   } catch (e) {
+    if (/auth session missing/i.test(e.message || '')){ await sessionEnded(); return; }
     return toast(e.message || 'Network error');
   }
   if (error){
+    if (/auth session missing/i.test(error.message)){ await sessionEnded(); return; }
     if (/already registered|already been registered|already.*(use|taken|exists)|email.*(exists|taken|in use)/i.test(error.message)){
       return toast('Owner email is already taken — tell Levi');
     }
-    return toast(error.message);
+    return actionFailed(error);
   }
 
   // If email confirmation is still on, Supabase parks the change in new_email.
@@ -931,6 +933,29 @@ function subscribeRealtime(){
 /* ============================================================
    actions
    ============================================================ */
+// If the login behind an old tab has quietly disappeared, Supabase sends the
+// action as an anonymous request and Postgres answers "permission denied for
+// table …". Drop the stale screen state and show the gate so the owner can
+// enter their code (or a member can refresh) instead of leaving a dead tab.
+async function sessionEnded(){
+  const wasOwner = isOwner();
+  await handleSession(null);
+  gateOwnerMode = wasOwner;
+  renderGate();
+  toast(wasOwner ? 'Session ended — enter your owner code' : 'Session ended — reload and rejoin');
+}
+
+async function actionFailed(error){
+  const msg = (error && error.message) || 'Something went wrong';
+  if (/permission denied for table|JWT expired|invalid JWT|auth session missing/i.test(msg)){
+    let alive = false;
+    try { alive = !!(await sb.auth.getSession()).data.session; } catch (e) {}
+    if (!alive){ await sessionEnded(); return true; }
+  }
+  toast(msg);
+  return false;
+}
+
 async function addPost(text, img){
   text = (text || '').trim();
   if (!text && !img) return toast('Write something or add a photo');
@@ -941,7 +966,7 @@ async function addPost(text, img){
     catch (e) { return toast('Upload failed: ' + e.message); }
   }
   const { error } = await sb.from('posts').insert({ author_id: state.me, body: text, image_url: url });
-  if (error) return toast(error.message);
+  if (error) return actionFailed(error);
   await loadAll();
   toast('Posted!');
 }
@@ -954,7 +979,7 @@ async function toggleLike(id){
     ? sb.from('likes').delete().eq('post_id', id).eq('user_id', state.me)
     : sb.from('likes').insert({ post_id: id, user_id: state.me });
   const { error } = await q;
-  if (error) return toast(error.message);
+  if (error) return actionFailed(error);
   await loadAll();
 }
 
@@ -964,7 +989,7 @@ async function deletePost(id){
   if (!(p.authorId === state.me || isOwner())) return toast('Only the author or owner can delete');
   if (!confirm('Delete this post?')) return;
   const { error } = await sb.from('posts').delete().eq('id', id);
-  if (error) return toast(error.message);
+  if (error) return actionFailed(error);
   await loadAll();
   toast('Deleted');
 }
@@ -974,14 +999,14 @@ async function addComment(postId, text){
   if (!text) return;
   if (!state.me) return toast('Join first');
   const { error } = await sb.from('comments').insert({ post_id: postId, author_id: state.me, body: text });
-  if (error) return toast(error.message);
+  if (error) return actionFailed(error);
   await loadAll();
 }
 
 async function deleteComment(id){
   if (!confirm('Delete this comment?')) return;
   const { error } = await sb.from('comments').delete().eq('id', id);
-  if (error) return toast(error.message);
+  if (error) return actionFailed(error);
   await loadAll();
 }
 
@@ -994,7 +1019,7 @@ async function addHomeItem(title, body, pinned){
   const { error } = await sb.from('home_items').insert({
     author_id: state.me, title, body, pinned: !!pinned
   });
-  if (error) return toast(error.message);
+  if (error) return actionFailed(error);
   await loadAll();
   toast(pinned ? 'Pinned to the main page' : 'Added to the main page');
 }
@@ -1003,7 +1028,7 @@ async function deleteHomeItem(id){
   if (!canEditHome()) return toast('Only the owner or a home editor can delete here');
   if (!confirm('Delete this from the main page?')) return;
   const { error } = await sb.from('home_items').delete().eq('id', id);
-  if (error) return toast(error.message);
+  if (error) return actionFailed(error);
   await loadAll();
   toast('Deleted');
 }
@@ -1013,7 +1038,7 @@ async function toggleHomePin(id){
   const item = state.home.find(x => x.id === id);
   if (!item) return;
   const { error } = await sb.from('home_items').update({ pinned: !item.pinned }).eq('id', id);
-  if (error) return toast(error.message);
+  if (error) return actionFailed(error);
   await loadAll();
   toast(item.pinned ? 'Unpinned' : 'Pinned to the top');
 }
@@ -1023,7 +1048,7 @@ async function removeMember(id){
   const m = memberById(id);
   if (!confirm(`Remove ${m ? m.name : 'this member'} from the roster? Their posts and comments will be deleted too.`)) return;
   const { error } = await sb.from('profiles').delete().eq('id', id);
-  if (error) return toast(error.message);
+  if (error) return actionFailed(error);
   await loadAll();
   toast('Member removed');
 }
@@ -1032,7 +1057,7 @@ async function setEditor(id, on){
   if (!isOwner()) return toast('Only the owner can change roles');
   if (id === state.me) return;
   const { error } = await sb.from('profiles').update({ role: on ? 'editor' : 'member' }).eq('id', id);
-  if (error) return toast(error.message);
+  if (error) return actionFailed(error);
   await loadAll();
   toast(on ? 'Home editor added' : 'Home editor removed');
 }
@@ -1046,7 +1071,7 @@ async function renameMe(name){
   const { error } = await sb.from('profiles').update({ name }).eq('id', state.me);
   if (error) {
     if (isNameTaken(error)) return toast('That name is taken — pick another');
-    return toast(error.message);
+    return actionFailed(error);
   }
   await loadAll();
   toast('Renamed');
@@ -1057,7 +1082,7 @@ async function setAvatar(dataUrl){
   try {
     const url = await uploadDataUrl(dataUrl, `avatars/${state.me}-${uid()}.jpg`);
     const { error } = await sb.from('profiles').update({ avatar_url: url }).eq('id', state.me);
-    if (error) return toast(error.message);
+    if (error) return actionFailed(error);
     await loadAll();
     toast('Profile photo updated');
   } catch (e) { toast('Upload failed: ' + e.message); }
@@ -1088,7 +1113,7 @@ async function sendDM(kind, payload){
     sender_id: state.me, recipient_id: dmPeer, kind,
     body: kind === 'text' ? payload : null, media_url: media
   });
-  if (error) return toast(error.message);
+  if (error) return actionFailed(error);
   await loadAll();
 }
 
@@ -1178,7 +1203,7 @@ async function teachDean(topic, answer){
 async function forgetFact(id){
   if (!isOwner()) return toast('Only the owner can edit Dean');
   const { error } = await sb.from('bot_facts').delete().eq('id', id);
-  if (error) return toast(error.message);
+  if (error) return actionFailed(error);
   await loadAll();
   toast('Forgotten');
 }
@@ -1626,6 +1651,16 @@ $('#ownerForm').addEventListener('submit', e => {
 $('#ownerCodeForm').addEventListener('submit', e => {
   e.preventDefault();
   setOwnerCode($('#ownerCodeInput').value);
+});
+
+// Coming back to an old tab after the login has expired: drop the stale
+// screen and show the gate/sign-in instead of letting actions fail as anon.
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden || !sb || !state.me) return;
+  try {
+    const { data } = await sb.auth.getSession();
+    if (!data.session) await sessionEnded();
+  } catch (e) {}
 });
 
 function updateCharCount(){
