@@ -939,6 +939,7 @@ function subscribeRealtime(){
 // enter their code (or a member can refresh) instead of leaving a dead tab.
 async function sessionEnded(){
   const wasOwner = isOwner();
+  try { if (sb) await sb.auth.signOut({ scope: 'local' }); } catch (e) {}
   await handleSession(null);
   gateOwnerMode = wasOwner;
   renderGate();
@@ -947,10 +948,11 @@ async function sessionEnded(){
 
 async function actionFailed(error){
   const msg = (error && error.message) || 'Something went wrong';
+  // These mean the request reached Postgres without a valid login. Kick back
+  // to the gate even if supabase-js is still holding an expired session object.
   if (/permission denied for table|JWT expired|invalid JWT|auth session missing/i.test(msg)){
-    let alive = false;
-    try { alive = !!(await sb.auth.getSession()).data.session; } catch (e) {}
-    if (!alive){ await sessionEnded(); return true; }
+    await sessionEnded();
+    return true;
   }
   toast(msg);
   return false;
@@ -1659,7 +1661,12 @@ document.addEventListener('visibilitychange', async () => {
   if (document.hidden || !sb || !state.me) return;
   try {
     const { data } = await sb.auth.getSession();
-    if (!data.session) await sessionEnded();
+    let s = data && data.session;
+    if (s && s.expires_at && s.expires_at * 1000 <= Date.now()){
+      const { data: r } = await sb.auth.refreshSession();
+      s = r && r.session;
+    }
+    if (!s) await sessionEnded();
   } catch (e) {}
 });
 
